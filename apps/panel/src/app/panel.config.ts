@@ -1,7 +1,7 @@
-import { environment } from '@org/platform'
+import { environment } from '../environments/environment'
 
 export const panelConfig = {
-  apiUrl: '/api',
+  apiUrl: environment.apiUrl,
   afterLoginUrl: '/companies',
   brandName: 'Panel',
   neshanServiceApiKey: environment.neshanServiceApiKey,

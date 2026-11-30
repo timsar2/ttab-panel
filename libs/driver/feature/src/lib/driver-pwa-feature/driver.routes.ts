@@ -1,7 +1,6 @@
 import { inject, InjectionToken, Signal } from '@angular/core'
 import { CanActivateFn, Router, Routes } from '@angular/router'
-import { AUTH_CONFIG, SessionStore } from '@org/platform'
-import { map } from 'rxjs'
+import { SessionStore } from '@org/platform'
 import { DriverApi, DRIVER_IDENTITY, DriverIdentity } from './driver.api'
 import { DRIVER_LOGIN_LANGUAGE, DRIVER_SET_LANGUAGE } from './driver.login-config'
 // Support UI is intentionally shared to keep Driver and Passenger workflows visually identical.
@@ -35,15 +34,12 @@ export const driverRoleGuard: CanActivateFn = () => {
 
 const driverLoginGuard: CanActivateFn = () => {
   const session = inject(SessionStore)
-  const config = inject(AUTH_CONFIG)
   const router = inject(Router)
   const destination = () => {
     const roles = session.user()?.roles ?? []
     return hasDriverAccess(roles) ? router.parseUrl('/driver/route-selection') : true
   }
   if (session.isAuthenticated()) return destination()
-  if (config.mode === 'cookie')
-    return session.restore().pipe(map(valid => (valid ? destination() : true)))
   return true
 }
 

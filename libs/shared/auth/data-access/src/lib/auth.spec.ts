@@ -171,7 +171,6 @@ describe('auth data access', () => {
     expect(TestBed.inject(AUTH_CONFIG)).toMatchObject({
       apiUrl: api,
       tenant: 'root',
-      withCredentials: false,
       loginUrl: '/login',
       afterLoginUrl: '/',
       configured: true,
@@ -322,7 +321,6 @@ describe('auth data access', () => {
   it('passes the original request object through when auth is unconfigured', () => {
     setup(null)
     const request = new HttpRequest('GET', '/assets/logo.svg', {
-      withCredentials: true,
       headers: new HttpHeaders({ 'X-Custom': 'preserved' }),
     })
     const next = vi.fn((forwarded: HttpRequest<unknown>) => {
@@ -372,7 +370,6 @@ describe('auth data access', () => {
   it('attaches credentials only to the configured origin/path', async () => {
     const { session, http, controller } = setup({
       apiUrl: api,
-      withCredentials: true,
       tenant: 'alternate',
     })
     await signIn(session, controller)
@@ -380,7 +377,7 @@ describe('auth data access', () => {
     const request = controller.expectOne(`${api}/users?x=1`)
     expect(request.request.headers.get('Authorization')).toMatch(/^Bearer /)
     expect(request.request.headers.get('tenant')).toBe('example')
-    expect(request.request.withCredentials).toBe(true)
+    expect(request.request.withCredentials).toBe(false)
     expect(request.request.transferCache).toBe(false)
     request.flush({})
     for (const url of [
@@ -414,7 +411,7 @@ describe('auth data access', () => {
   })
 
   it('does not add credentials or refresh anonymous API requests', () => {
-    const { http, controller } = setup({ apiUrl: api, withCredentials: true })
+    const { http, controller } = setup({ apiUrl: api })
     const error = vi.fn()
     http.get(`${api}/public`).subscribe({ error })
     const request = controller.expectOne(`${api}/public`)
@@ -430,7 +427,9 @@ describe('auth data access', () => {
     await signIn(session, controller, tokens(), '/api')
     for (const url of ['/api/users', `${new URL(document.baseURI).origin}/api/users`]) {
       http.get(url).subscribe()
-      const request = controller.expectOne(url)
+      const request = controller.expectOne(
+        url.startsWith('/') ? `${new URL(document.baseURI).origin}${url}` : url,
+      )
       expect(request.request.headers.has('Authorization')).toBe(true)
       request.flush({})
     }
@@ -442,18 +441,14 @@ describe('auth data access', () => {
     }
   })
 
-  it('never trusts an SSR document origin for a relative API', async () => {
-    const { session, http, controller } = setup({ apiUrl: '/api' }, true)
-    await signIn(session, controller, tokens(), '/api')
-    expect(TestBed.inject(AUTH_CONFIG).origin).toBeNull()
-    http.get(`${new URL(document.baseURI).origin}/api/private`).subscribe()
-    const external = controller.expectOne(`${new URL(document.baseURI).origin}/api/private`)
-    expect(external.request.headers.has('Authorization')).toBe(false)
-    external.flush({})
+  it('rewrites root-relative API URLs to the configured backend origin', async () => {
+    const backend = 'https://api.example.test/api'
+    const { session, http, controller } = setup({ apiUrl: backend })
+    await signIn(session, controller, tokens(), backend)
     http.get('/api/private').subscribe()
-    const internal = controller.expectOne('/api/private')
-    expect(internal.request.headers.has('Authorization')).toBe(true)
-    internal.flush({})
+    const request = controller.expectOne(`${backend}/private`)
+    expect(request.request.headers.get('Authorization')).toMatch(/^Bearer /)
+    request.flush({})
   })
 })
 

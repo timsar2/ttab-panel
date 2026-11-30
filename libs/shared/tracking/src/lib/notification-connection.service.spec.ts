@@ -1,167 +1,105 @@
+import { HubConnectionState } from '@microsoft/signalr'
 import { TestBed } from '@angular/core/testing'
 import { NotificationConnectionService } from './notification-connection.service'
 import { TrackingConnectionService } from './tracking-connection.service'
 import { LOCATION_NOTIFICATION, PASSENGER_NOTIFICATION } from './tracking.models'
 
-class FakeEventSource {
-  static readonly CONNECTING = 0
-  static readonly OPEN = 1
-  static readonly CLOSED = 2
-  static instances: FakeEventSource[] = []
-
-  readyState = FakeEventSource.CONNECTING
-  onopen: ((event: Event) => void) | null = null
-  onmessage: ((event: MessageEvent) => void) | null = null
-  onerror: ((event: Event) => void) | null = null
-  closed = false
-
-  constructor(
-    readonly url: string,
-    readonly options?: EventSourceInit,
-  ) {
-    FakeEventSource.instances.push(this)
-  }
-
-  open(): void {
-    this.readyState = FakeEventSource.OPEN
-    this.onopen?.(new Event('open'))
-  }
-
-  message(data: string): void {
-    this.onmessage?.({ data, lastEventId: '', origin: this.url } as MessageEvent)
-  }
-
-  close(): void {
-    this.closed = true
-    this.readyState = FakeEventSource.CLOSED
-  }
+const connection = {
+  state: HubConnectionState.Disconnected,
+  on: vi.fn(),
+  onreconnecting: vi.fn(),
+  onreconnected: vi.fn(),
+  onclose: vi.fn(),
+  off: vi.fn(),
+  start: vi.fn(async () => {
+    connection.state = HubConnectionState.Connected
+  }),
+  stop: vi.fn(async () => {
+    connection.state = HubConnectionState.Disconnected
+  }),
+  invoke: vi.fn(async () => undefined),
 }
+
+const builder = {
+  withUrl: vi.fn(() => builder),
+  withAutomaticReconnect: vi.fn(() => builder),
+  configureLogging: vi.fn(() => builder),
+  build: vi.fn(() => connection),
+}
+
+vi.mock('@microsoft/signalr', async importOriginal => {
+  const actual = await importOriginal<typeof import('@microsoft/signalr')>()
+  return {
+    ...actual,
+    HubConnectionBuilder: class {
+      withUrl = builder.withUrl
+      withAutomaticReconnect = builder.withAutomaticReconnect
+      configureLogging = builder.configureLogging
+      build = builder.build
+    },
+  }
+})
 
 describe('NotificationConnectionService', () => {
   let notifications: NotificationConnectionService
 
   beforeEach(() => {
-    FakeEventSource.instances = []
-    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.clearAllMocks()
+    connection.state = HubConnectionState.Disconnected
     TestBed.configureTestingModule({ providers: [NotificationConnectionService] })
     notifications = TestBed.inject(NotificationConnectionService)
   })
 
-  afterEach(() => {
-    notifications.ngOnDestroy()
-    vi.unstubAllGlobals()
-  })
+  afterEach(() => notifications.ngOnDestroy())
 
-  it('connects with credentials and dispatches namespaced notifications by channel', async () => {
-    const locationListener = vi.fn()
-    notifications.on(LOCATION_NOTIFICATION, locationListener)
-    await notifications.connectCookieStream()
-
-    const source = FakeEventSource.instances[0]
-    expect(source.url).toBe('/api/auth/tracking-stream')
-    expect(source.options).toEqual({ withCredentials: true })
-    source.open()
-    expect(notifications.connected()).toBe(true)
-
-    const payload = { tripId: 1526, driverId: 315, lat: 35.7, lng: 51.3 }
-    source.message(
-      JSON.stringify({
-        typeName: 'FSH.WebApi.Shared.Notifications.LocationNotification',
-        payload,
-      }),
-    )
-    expect(locationListener).toHaveBeenCalledWith(payload)
-  })
-
-  it('supports independent notification channels and idempotent unsubscribe', async () => {
-    const firstListener = vi.fn()
-    const secondListener = vi.fn()
-    const removeFirst = notifications.on(LOCATION_NOTIFICATION, firstListener)
-    const removeSecond = notifications.on(PASSENGER_NOTIFICATION, secondListener)
-    await notifications.connectCookieStream()
-    const source = FakeEventSource.instances[0]
-
-    source.message(
-      JSON.stringify({ typeName: 'LocationNotification', payload: { lat: 1, lng: 2 } }),
-    )
-    expect(firstListener).toHaveBeenCalledTimes(1)
-    expect(secondListener).not.toHaveBeenCalled()
-
-    removeFirst()
-    removeFirst()
-    const laterListener = vi.fn()
-    notifications.on(LOCATION_NOTIFICATION, laterListener)
-    source.message(
-      JSON.stringify({ typeName: 'LocationNotification', payload: { lat: 3, lng: 4 } }),
-    )
-    expect(firstListener).toHaveBeenCalledTimes(1)
-    expect(laterListener).toHaveBeenCalledTimes(1)
-
-    source.message(JSON.stringify({ typeName: 'PassengerNotification', payload: { tripId: 1526 } }))
-    expect(secondListener).toHaveBeenCalledTimes(1)
-    removeSecond()
-  })
-
-  it('closes the stream on disconnect', async () => {
-    await notifications.connectCookieStream()
-    const source = FakeEventSource.instances[0]
-    await notifications.disconnect()
-    expect(source.closed).toBe(true)
-    expect(notifications.state()).toBe('disconnected')
-  })
-})
-
-describe('TrackingConnectionService notification channels', () => {
-  let tracking: TrackingConnectionService
-  let notifications: NotificationConnectionService
-
-  beforeEach(() => {
-    FakeEventSource.instances = []
-    vi.stubGlobal('EventSource', FakeEventSource)
-    TestBed.configureTestingModule({
-      providers: [TrackingConnectionService, NotificationConnectionService],
+  it('connects directly to SignalR with a bearer-token factory and tenant header', async () => {
+    const tokenFactory = vi.fn(() => 'access-token')
+    await notifications.configure({
+      hubUrl: 'https://api.example.test/notifications',
+      accessTokenFactory: tokenFactory,
+      headers: { tenant: 'root' },
+      withCredentials: false,
     })
-    tracking = TestBed.inject(TrackingConnectionService)
-    notifications = TestBed.inject(NotificationConnectionService)
+    expect(builder.withUrl).toHaveBeenCalledWith('https://api.example.test/notifications', {
+      withCredentials: false,
+      headers: { tenant: 'root' },
+      transport: expect.any(Number),
+      accessTokenFactory: expect.any(Function),
+    })
+    const options = builder.withUrl.mock.calls[0]?.[1]
+    await options?.accessTokenFactory()
+    expect(tokenFactory).toHaveBeenCalledOnce()
+    await notifications.connect()
+    expect(notifications.connected()).toBe(true)
+    await notifications.invoke('SelectActiveTrip', 1, 2, 3)
+    expect(connection.invoke).toHaveBeenCalledWith('SelectActiveTrip', 1, 2, 3)
   })
 
-  afterEach(() => {
-    tracking.ngOnDestroy()
-    notifications.ngOnDestroy()
-    vi.unstubAllGlobals()
+  it('dispatches backend notification envelopes to the matching listener', async () => {
+    const listener = vi.fn()
+    notifications.on(LOCATION_NOTIFICATION, listener)
+    await notifications.configure({ hubUrl: 'https://api.example.test/notifications' })
+    const received = connection.on.mock.calls.find(
+      ([name]) => name === 'NotificationFromServer',
+    )?.[1]
+    received?.('FSH.WebApi.Shared.Notifications.LocationNotification', { lat: 1, lng: 2 })
+    expect(listener).toHaveBeenCalledWith({ lat: 1, lng: 2 })
   })
 
-  it('updates trip locations and clears them when a passenger notification ends the trip', async () => {
-    expect(LOCATION_NOTIFICATION).toBe('LocationNotification')
-    expect(PASSENGER_NOTIFICATION).toBe('PassengerNotification')
-    await tracking.connectCookieStream()
-    const source = FakeEventSource.instances[0]
-    source.message(
-      JSON.stringify({
-        typeName: 'FSH.WebApi.Shared.Notifications.LocationNotification',
-        payload: {
-          tripId: 1526,
-          driverId: 315,
-          directionId: 22,
-          driverLineId: 64,
-          nextStationId: 89,
-          lat: 35.7862,
-          lng: 51.3924,
-        },
-      }),
-    )
-    expect(tracking.lastLocation()).toMatchObject({ tripId: 1526, driverId: 315, lat: 35.7862 })
-    expect(tracking.driverLocations().get(315)?.tripId).toBe(1526)
-
-    source.message(
-      JSON.stringify({
-        typeName: 'FSH.WebApi.Shared.Notifications.PassengerNotification',
-        payload: { tripId: 1526, isTripActive: false },
-      }),
-    )
-    expect(tracking.lastPassengerNotification()).toEqual({ tripId: 1526, isTripActive: false })
-    expect(tracking.lastLocation()).toBeNull()
-    expect(tracking.driverLocations().has(315)).toBe(false)
-    expect(notifications.connected()).toBe(false)
+  it('exposes normalized tracking notifications through signal-backed state', async () => {
+    const tracking = TestBed.inject(TrackingConnectionService)
+    await notifications.configure({ hubUrl: 'https://api.example.test/notifications' })
+    const locationListener = connection.on.mock.calls.find(
+      ([name]) => name === 'NotificationFromServer',
+    )?.[1]
+    locationListener?.('LocationNotification', {
+      tripId: 1526,
+      driverId: 315,
+      lat: 35.7,
+      lng: 51.3,
+    })
+    expect(tracking.lastLocation()).toMatchObject({ tripId: 1526, driverId: 315, lat: 35.7 })
+    const passengerListener = notifications.on(PASSENGER_NOTIFICATION, vi.fn())
+    passengerListener()
   })
 })

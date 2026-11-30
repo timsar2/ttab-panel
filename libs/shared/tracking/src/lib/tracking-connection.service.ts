@@ -1,9 +1,8 @@
-import { Injectable, OnDestroy, computed, inject, isDevMode, signal } from '@angular/core'
+import { Injectable, OnDestroy, inject, isDevMode, signal } from '@angular/core'
 import {
   LOCATION_NOTIFICATION,
   PASSENGER_NOTIFICATION,
   PassengerTripNotification,
-  TrackingConnectionState,
   TrackingHubConfig,
 } from './tracking.models'
 import type { DriverLocationUpdate } from './tracking.models'
@@ -74,8 +73,8 @@ export class TrackingConnectionService implements OnDestroy {
     return this.notifications.connect()
   }
 
-  connectCookieStream(streamUrl?: string): Promise<void> {
-    return this.notifications.connectCookieStream(streamUrl)
+  invoke(method: string, ...args: unknown[]): Promise<void> {
+    return this.notifications.invoke(method, ...args)
   }
 
   disconnect(): Promise<void> {
@@ -101,10 +100,11 @@ export class TrackingConnectionService implements OnDestroy {
     }
 
     this.lastLocation.set(location)
-    if (location.driverId !== null && location.driverId !== undefined) {
+    const driverId = location.driverId
+    if (driverId !== null && driverId !== undefined) {
       this.driverLocations.update(current => {
         const next = new Map(current)
-        next.set(location.driverId!, location)
+        next.set(driverId, location)
         return next
       })
     }

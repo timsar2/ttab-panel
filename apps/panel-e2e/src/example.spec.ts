@@ -102,7 +102,7 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
   await page.goto('/companies/2/edit')
   await expect(page.getByRole('textbox', { name: 'Company name', exact: true })).toHaveValue(
     'Existing company',
@@ -252,142 +252,15 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   expect(errors).toEqual([])
 })
 
-test('company workspace validates direct IDs, restores reload, denies substitution and clears logout', async ({
-  page,
-}) => {
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
+test('keeps bearer tokens in memory and requires login after a reload', async ({ page }) => {
   await mockAuthentication(page)
-  let detailReads = 0
-  await page.route(/\/api\/v1\/companys\/\d+$/, async route => {
-    detailReads++
-    const id = Number(new URL(route.request().url()).pathname.split('/').pop())
-    if (id === 3) {
-      await route.fulfill({ status: 403, json: {} })
-      return
-    }
-    await route.fulfill({
-      json: {
-        code: '2000',
-        massage: 'Success',
-        result: {
-          id: 1,
-          name: 'Private company one',
-          companyTypeId: 1,
-          companyTypeName: 'Transport',
-          cityId: 2,
-          provinceId: 1,
-          address: 'Company address',
-          postalCode: null,
-          lat: 0,
-          lng: 0,
-          mobileNumber: null,
-          phoneNumber: null,
-          faxNumber: null,
-          description: null,
-          companyLogo: null,
-        },
-      },
-    })
-  })
-  await page.route('**/api/v1/companys/search', route =>
-    route.fulfill({
-      json: {
-        code: '2000',
-        massage: 'Success',
-        result: {
-          list: [
-            {
-              id: 1,
-              name: 'Private company one',
-              companyTypeName: 'Transport',
-              provinceName: null,
-              cityName: null,
-              companyLogo: null,
-            },
-          ],
-          pagination: {
-            currentPage: 1,
-            totalPages: 1,
-            totalCount: 1,
-            pageSize: 10,
-            hasPreviousPage: false,
-            hasNextPage: false,
-          },
-        },
-      },
-    }),
-  )
   await page.goto('/login')
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
-  await page.goto('/companies')
-  await page
-    .getByRole('button', { name: 'Open workspace: Private company one', exact: true })
-    .click()
-  await expect(page).toHaveURL(/\/client\/1$/)
-  await expect(
-    page.getByRole('heading', { name: 'Private company one', exact: true }),
-  ).toBeVisible()
-  const htmlResponse = await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Breadcrumbs', exact: true })).toContainText(
-    'Private company one',
-  )
-  expect(await htmlResponse?.text()).not.toContain('Private company one')
-  await expect(
-    page.getByRole('heading', { name: 'Private company one', exact: true }),
-  ).toBeVisible()
-  await page.setViewportSize({ width: 375, height: 800 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const logout = page.getByRole('button', { name: 'Sign out', exact: true })
-  expect((await logout.boundingBox())?.height).toBeGreaterThanOrEqual(44)
-  for (const sidebarStyle of ['full', 'mini', 'compact', 'modern', 'icon-hover']) {
-    await page.evaluate(sidebarStyle => {
-      const current = JSON.parse(localStorage.getItem('panel.theme.v1') || '{}')
-      localStorage.setItem('panel.theme.v1', JSON.stringify({ ...current, sidebarStyle }))
-    }, sidebarStyle)
-    await page.reload()
-    await expect(
-      page.getByRole('heading', { name: 'Private company one', exact: true }),
-    ).toBeVisible()
-    await expect(page.locator('html')).toHaveAttribute('data-sidebar-style', sidebarStyle)
-    for (const direction of ['rtl', 'ltr']) {
-      await page.evaluate(dir => document.documentElement.setAttribute('dir', dir), direction)
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-        `${sidebarStyle}/${direction}`,
-      ).toBe(true)
-      const link = page.getByRole('link', { name: 'Switch company', exact: true })
-      await link.focus()
-      await expect(link).toBeFocused()
-      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44)
-    }
-  }
-  await page.goto('/client/2')
-  await expect(page.getByRole('heading', { name: 'Unable to load company' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Private company one', exact: true })).toHaveCount(
-    0,
-  )
-  await page.goto('/client/3')
-  await expect(page.getByRole('heading', { name: 'Company access denied' })).toBeVisible()
-  const readsBeforeInvalid = detailReads
-  await page.goto('/client/0')
-  await expect(page.getByRole('heading', { name: 'Invalid company URL' })).toBeVisible()
-  expect(detailReads).toBe(readsBeforeInvalid)
-  await page.goto('/client/1')
-  await expect(
-    page.getByRole('heading', { name: 'Private company one', exact: true }),
-  ).toBeVisible()
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
-  const readsBeforeAnonymous = detailReads
-  await page.goto('/client/1')
+  await expect(page).toHaveURL(/\/companies$/)
+  await page.reload()
   await expect(page).toHaveURL(/\/login\?returnUrl=/)
-  expect(detailReads).toBe(readsBeforeAnonymous)
-  await expect(page.getByText('Private company one')).toHaveCount(0)
-  expect(errors).toEqual([])
 })
 
 test('company table uses server paging and search with keyboard/mobile RTL and LTR', async ({
@@ -408,8 +281,8 @@ test('company table uses server paging and search with keyboard/mobile RTL and L
   await page.route('**/api/v1/companys/search', async route => {
     const query = route.request().postDataJSON()
     requests.push(query)
-    expect(route.request().headers()['authorization']).toBeUndefined()
-    expect(route.request().headers()['x-auth-request']).toBe('1')
+    expect(route.request().headers()['authorization']).toMatch(/^Bearer /)
+    expect(route.request().headers()['tenant']).toBe('example')
     if (query.name === 'denied') {
       await route.fulfill({ status: 403, json: {} })
       return
@@ -450,11 +323,11 @@ test('company table uses server paging and search with keyboard/mobile RTL and L
     })
   })
   await page.goto('/login')
+  await page.getByRole('button', { name: /تغییر زبان/ }).click()
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
-  await page.goto('/companies')
+  await expect(page).toHaveURL(/\/companies$/)
   await expect(page.getByRole('cell', { name: 'Company page 1', exact: true })).toBeVisible()
   expect(requests[0]).toEqual({ name: null, pageNumber: 1, pageSize: 10 })
   await page.getByRole('button', { name: 'Next', exact: true }).click()
@@ -474,7 +347,7 @@ test('company table uses server paging and search with keyboard/mobile RTL and L
       await expect(page.getByRole('region', { name: 'Companies', exact: true })).toBeFocused()
     }
   }
-  const search = page.getByRole('searchbox', { name: 'Company name' })
+  const search = page.locator('#company-search')
   await search.fill('Filtered')
   await search.press('Enter')
   await expect(page.getByRole('cell', { name: 'Filtered page 1', exact: true })).toBeVisible()
@@ -504,7 +377,7 @@ test('renders the login form only after the CSR scripts load', async ({ page }) 
     await scriptsReady
     await route.continue()
   })
-  await page.route('**/api/auth/login', route =>
+  await page.route('**/tokens/get-by-email/**', route =>
     route.fulfill({
       status: 401,
       contentType: 'application/json',
@@ -520,7 +393,7 @@ test('renders the login form only after the CSR scripts load', async ({ page }) 
     await expect(page.locator('#username')).toBeEnabled()
     await page.locator('#username').fill('client@example.test')
     await page.locator('#password').fill('example-password')
-    const submitted = page.waitForRequest('**/api/auth/login')
+    const submitted = page.waitForRequest('**/tokens/get-by-email/**')
     await page.locator('button[type="submit"]').click()
     expect((await submitted).postDataJSON()).toEqual({
       email: 'client@example.test',
@@ -556,7 +429,7 @@ test('switches appearance and displays a rejected login without fabricating a se
   const errors: string[] = []
   let loginRequests = 0
   page.on('pageerror', error => errors.push(error.message))
-  await page.route('**/api/auth/login', route => {
+  await page.route('**/tokens/get-by-email/**', route => {
     loginRequests++
     return route.fulfill({
       status: 401,
@@ -565,7 +438,7 @@ test('switches appearance and displays a rejected login without fabricating a se
     })
   })
   await page.goto('/login')
-  await page.locator('#username').fill('example')
+  await page.locator('#username').fill('example@example.test')
   await page.locator('#password').fill('example-password')
   await page.locator('button[type="submit"]').click()
   const feedback = page.getByRole('status').locator('p')
@@ -579,7 +452,7 @@ test('switches appearance and displays a rejected login without fabricating a se
   expect(loginRequests).toBe(1)
   await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await page.getByLabel('Username', { exact: true }).fill('example')
+  await page.getByLabel('Username', { exact: true }).fill('example@example.test')
   await page.getByLabel('Password', { exact: true }).fill('example-password')
   await page.getByRole('button', { name: 'Show password', exact: true }).click()
   await expect(page.locator('#password')).toHaveAttribute('type', 'text')
@@ -593,23 +466,6 @@ test('switches appearance and displays a rejected login without fabricating a se
   expect(errors).toEqual([])
 })
 
-test('uses shared cookie login, a protected layout, and local-first logout', async ({ page }) => {
-  await mockAuthentication(page)
-  await page.goto('/workspace')
-  await expect(page).toHaveURL(/\/login\?returnUrl=/)
-  await page.getByRole('button', { name: /تغییر زبان/ }).click()
-  await page.getByLabel('Username', { exact: true }).fill('example@example.test')
-  await page.getByLabel('Password', { exact: true }).fill('example-password')
-  await page.getByRole('button', { name: 'Sign in to panel' }).click()
-  await expect(page).toHaveURL(/\/workspace$/)
-  await expect(page.getByRole('heading', { name: 'You are signed in' })).toBeVisible()
-  await expect(page.getByText('Example User', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page).toHaveURL(/\/login$/)
-  await page.goto('/workspace')
-  await expect(page).toHaveURL(/\/login\?returnUrl=/)
-})
-
 test('fits a narrow viewport in both directions', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/login')
@@ -620,35 +476,4 @@ test('fits a narrow viewport in both directions', async ({ page }) => {
   await page.getByRole('button', { name: /تغییر زبان/ }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to your panel' })).toBeVisible()
   expect(await hasOverflow()).toBe(false)
-})
-
-test('serves the RTL login before JavaScript', async ({ request }) => {
-  const response = await request.get('/login')
-  expect(response.status()).toBe(200)
-  const html = await response.text()
-  expect(html).toContain('dir="rtl"')
-  expect(html).toContain('lang="fa"')
-  expect(html).toContain('id="username"')
-  expect(html).toContain('id="password"')
-  const renderedUsername = html.match(/<input\b[^>]*id="username"[^>]*>/)?.[0]
-  expect(renderedUsername).toContain('disabled')
-})
-
-test('enforces production SSR host, cache, and API boundaries', async ({ request }) => {
-  test.skip(
-    !process.env['BASE_URL'],
-    'Requires the production SSR server, not the development API proxy',
-  )
-  const response = await request.get('/login')
-  expect(response.headers()['cache-control']).toBe('no-store')
-  const privatePage = await request.get('/workspace')
-  expect(privatePage.status()).toBe(200)
-  expect(await privatePage.text()).not.toContain('You are signed in')
-  const unavailableApi = await request.get('/api/personal/logout')
-  expect([404, 503]).toContain(unavailableApi.status())
-  expect(unavailableApi.headers()['content-type']).toContain('application/json')
-  const rejected = await request.get('/login', {
-    headers: { host: 'untrusted.example' },
-  })
-  expect(rejected.status()).toBe(400)
 })

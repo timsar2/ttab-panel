@@ -12,13 +12,14 @@ import { AuthBackend } from '@org/platform'
 import { passengerAuthBackend } from './passenger/mobile-auth.backend'
 import { ShiftTimesStore } from '@org/transport-scheduling-data-access'
 import { provideServiceWorker } from '@angular/service-worker'
+import { environment } from '../environments/environment'
 
 export const appConfig: ApplicationConfig = {
   providers: [
     ...providePlatformApp({
       id: 'passenger',
       brandName: 'Passenger',
-      auth: { afterLoginUrl: '/passenger/home' },
+      auth: { apiUrl: environment.apiUrl, afterLoginUrl: '/passenger/home' },
       routes: appRoutes,
     }),
     { provide: AuthBackend, useFactory: passengerAuthBackend },

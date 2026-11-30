@@ -12,13 +12,14 @@ import { AuthBackend } from '@org/platform'
 import { driverAuthBackend } from './driver/mobile-auth.backend'
 import { ShiftTimesStore } from '@org/transport-scheduling-data-access'
 import { provideServiceWorker } from '@angular/service-worker'
+import { environment } from '../environments/environment'
 
 export const appConfig: ApplicationConfig = {
   providers: [
     ...providePlatformApp({
       id: 'driver',
       brandName: 'Driver',
-      auth: { afterLoginUrl: '/driver/route-selection' },
+      auth: { apiUrl: environment.apiUrl, afterLoginUrl: '/driver/route-selection' },
       routes: appRoutes,
     }),
     { provide: AuthBackend, useFactory: driverAuthBackend },

@@ -56,8 +56,8 @@ export const apiMessageInterceptor: HttpInterceptorFn = (request, next) => {
     tap(event => {
       if ('body' in event) {
         const message = responseMessage(event.body)
-        if (message) {
-          const type = request.context.get(API_MESSAGE)
+        const type = request.context.get(API_MESSAGE)
+        if (message && type) {
           if (type === 'error') toast.error(message)
           else if (type === 'info' || type === 'warning') toast(message)
           else toast.success(message)
@@ -71,9 +71,11 @@ export const apiMessageInterceptor: HttpInterceptorFn = (request, next) => {
 export const apiErrorInterceptor: HttpInterceptorFn = (request, next) =>
   next(request).pipe(
     catchError(error => {
-      const notify =
-        error instanceof HttpErrorResponse && error.status >= 500 ? toast.warning : toast.error
-      for (const message of errorMessages(error)) notify(message)
+      if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+        const notify =
+          error instanceof HttpErrorResponse && error.status >= 500 ? toast.warning : toast.error
+        for (const message of errorMessages(error)) notify(message)
+      }
       return throwError(() => error)
     }),
   )

@@ -16,6 +16,11 @@
         "tsConfig": "apps/driver/tsconfig.app.json",
         "assets": [
           {
+            "glob": "web.config",
+            "input": "libs/shared/platform/src/config",
+            "output": "/"
+          },
+          {
             "glob": "**/*",
             "input": "apps/driver/public"
           }
@@ -52,45 +57,14 @@
         }
       }
     },
-    "build-host": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "production",
-        "^production",
-        "{workspaceRoot}/tools/build-csr-host.mjs",
-        "{workspaceRoot}/tsconfig.base.json"
-      ],
-      "outputs": ["{workspaceRoot}/dist/hosts/driver"],
-      "defaultConfiguration": "production",
-      "configurations": {
-        "production": {
-          "command": "node tools/build-csr-host.mjs driver production"
-        },
-        "development": {
-          "command": "node tools/build-csr-host.mjs driver development"
-        }
-      }
-    },
-    "serve-bff": {
-      "executor": "nx:run-commands",
-      "continuous": true,
-      "options": {
-        "command": "bun --watch apps/driver/src/server.ts",
-        "env": { "PORT": "4301" }
-      }
-    },
     "serve": {
-      "dependsOn": ["serve-bff"],
       "continuous": true,
       "readyWhen": {
         "signal": true
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
-      "options": {
-        "proxyConfig": "apps/driver/proxy.conf.json"
-      },
+      "options": {},
       "configurations": {
         "production": {
           "buildTarget": "driver:build:production"

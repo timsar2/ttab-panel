@@ -20,11 +20,6 @@ function notificationKind(typeName: unknown): string {
   return dot >= 0 ? typeName.slice(dot + 1) : typeName
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as Record<string, unknown>
-}
-
 /**
  * Reusable transport for the backend's NotificationFromServer envelope.
  * Passenger apps should use the same-origin cookie stream so JWTs stay on the server;
@@ -33,8 +28,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 @Injectable({ providedIn: 'root' })
 export class NotificationConnectionService implements OnDestroy {
   private connection: HubConnection | null = null
-  private eventSource: EventSource | null = null
-  private eventSourceUrl: string | null = null
   private config: TrackingHubConfig | null = null
   private startPromise: Promise<void> | null = null
   private readonly listeners = new Map<string, Set<NotificationListener>>()
@@ -71,7 +64,8 @@ export class NotificationConnectionService implements OnDestroy {
 
     const connection = new HubConnectionBuilder()
       .withUrl(config.hubUrl, {
-        withCredentials: config.withCredentials ?? true,
+        withCredentials: config.withCredentials ?? false,
+        headers: config.headers,
         transport: HttpTransportType.WebSockets | HttpTransportType.LongPolling,
         accessTokenFactory: async () => {
           const token = await config.accessTokenFactory?.()
@@ -135,65 +129,15 @@ export class NotificationConnectionService implements OnDestroy {
     return this.startPromise
   }
 
-  /** Same-origin bridge used by browser apps so upstream JWTs never reach browser JS. */
-  async connectCookieStream(streamUrl = '/api/auth/tracking-stream'): Promise<void> {
-    if (this.eventSource && this.eventSourceUrl === streamUrl) {
-      this.log('Notification stream is already initialized', { streamUrl })
-      return
-    }
-    await this.disposeTransport()
-    this.config = null
-
-    this.state.set('connecting')
-    this.error.set(null)
-    this.log('Initializing notification stream (SSE)', { streamUrl, withCredentials: true })
-    let source: EventSource
-    try {
-      source = new EventSource(streamUrl, { withCredentials: true })
-    } catch (error) {
-      this.state.set('disconnected')
-      this.error.set(
-        error instanceof Error ? error.message : 'Could not initialize notification stream.',
-      )
-      this.log('Notification stream initialization failed', error)
-      throw error
-    }
-    this.eventSource = source
-    this.eventSourceUrl = streamUrl
-    source.onopen = () => {
-      this.error.set(null)
-      this.state.set('connected')
-      this.log('Notification stream connected', { streamUrl, readyState: source.readyState })
-    }
-    source.onmessage = event => {
-      try {
-        if (isDevMode()) console.info('[SSE] Raw event received', event.data)
-        const envelope = asRecord(JSON.parse(event.data) as unknown)
-        if (!envelope) throw new Error('Notification envelope must be an object.')
-        if (isDevMode()) console.info('[SSE] Notification type identified', envelope['typeName'])
-        this.dispatch(envelope['typeName'], envelope['payload'], 'event-stream')
-      } catch (error) {
-        this.log('Notification stream received invalid event data', error)
-        this.error.set('The notification stream returned an invalid event.')
-      }
-    }
-    source.onerror = () => {
-      const closed = source.readyState === EventSource.CLOSED
-      this.warn('Notification stream error', {
-        readyState: source.readyState,
-        url: streamUrl,
-        state: closed ? 'closed' : 'reconnecting',
-      })
-      this.state.set(closed ? 'disconnected' : 'reconnecting')
-      this.error.set(
-        closed ? 'The notification stream was closed.' : 'The notification stream is reconnecting.',
-      )
-    }
-  }
-
   async disconnect(): Promise<void> {
     await this.disposeTransport()
     this.state.set('disconnected')
+  }
+
+  async invoke(method: string, ...args: unknown[]): Promise<void> {
+    if (this.connection?.state !== HubConnectionState.Connected)
+      throw new Error('Notification hub is not connected.')
+    await this.connection.invoke(method, ...args)
   }
 
   ngOnDestroy(): void {
@@ -229,9 +173,6 @@ export class NotificationConnectionService implements OnDestroy {
   }
 
   private async disposeTransport(): Promise<void> {
-    this.eventSource?.close()
-    this.eventSource = null
-    this.eventSourceUrl = null
     const connection = this.connection
     this.connection = null
     this.startPromise = null

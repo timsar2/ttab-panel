@@ -22,6 +22,7 @@ import {
 import { HlmButtonImports } from '@spartan-ng/helm/button'
 import { NeshanLiveLocation, NeshanMapComponent, NeshanMapPoint } from '@org/shared-maps'
 import { TrackingConnectionService } from '@org/shared-tracking'
+import { AUTH_CONFIG, SessionStore } from '@org/auth-data-access'
 import { environment } from '@org/platform'
 import {
   ActiveTrip,
@@ -1125,6 +1126,8 @@ export class PassengerHomePage {
   protected readonly hasTripImage = hasTripImage
   protected readonly driverInitials = driverInitials
   protected readonly tracking = inject(TrackingConnectionService)
+  private readonly session = inject(SessionStore)
+  private readonly authConfig = inject(AUTH_CONFIG)
   private readonly destroyRef = inject(DestroyRef)
   private lastHandledPassengerNotification = this.tracking.lastPassengerNotification()
 
@@ -1251,7 +1254,14 @@ export class PassengerHomePage {
 
   constructor() {
     afterNextRender(() => {
-      void this.tracking.connectCookieStream()
+      void this.tracking
+        .configure({
+          hubUrl: `${this.authConfig.apiUrl.replace(/\/api\/?$/, '')}/notifications`,
+          withCredentials: false,
+          headers: { tenant: this.session.tenant() },
+          accessTokenFactory: () => this.session.accessToken(),
+        })
+        .then(() => this.tracking.connect())
       void this.load()
       const clock = window.setInterval(() => this.locationClock.set(Date.now()), 15_000)
       this.destroyRef.onDestroy(() => window.clearInterval(clock))

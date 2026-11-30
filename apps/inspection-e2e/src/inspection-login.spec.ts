@@ -2,26 +2,31 @@ import { expect, test, type Page } from '@playwright/test'
 
 const envelope = (result: unknown) => ({ code: '2000', massage: null, result })
 
-function sessionFor(roles: readonly string[]) {
-  return {
-    expiresAt: Date.now() + 60 * 60 * 1000,
-    user: {
-      id: 'inspector-user',
-      businessEntityId: 70000,
-      companyId: 4,
-      firstName: 'Test',
-      lastName: 'Inspector',
-      roles,
-    },
-  }
-}
-
-async function mockCookieSession(page: Page, roles: readonly string[]) {
-  await page.route('**/api/auth/session', route =>
-    route.fulfill({ status: 401, json: { messages: ['No session'] } }),
-  )
-  await page.route('**/api/auth/login', route =>
-    route.fulfill({ status: 200, json: sessionFor(roles) }),
+async function mockBearerLogin(page: Page, roles: readonly string[]) {
+  const identity = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/'
+  const role = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = `${encode({ alg: 'HS256' })}.${encode({
+    [`${identity}nameidentifier`]: 'inspector-user',
+    [`${identity}sid`]: '70000',
+    companyId: '4',
+    [`${identity}name`]: 'Test',
+    [`${identity}surname`]: 'Inspector',
+    [role]: roles,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  })}.fixture-signature`
+  await page.route('**/tokens/get-by-email/**', route =>
+    route.fulfill({
+      status: 200,
+      json: {
+        code: '2000',
+        result: {
+          token,
+          refreshToken: 'fixture-refresh-token',
+          refreshTokenExpiryTime: new Date(Date.now() + 3600000).toISOString(),
+        },
+      },
+    }),
   )
 }
 
@@ -37,7 +42,7 @@ async function changeLanguage(page: Page, from: 'fa' | 'en', to: 'fa' | 'en') {
 test('serves shared login and creates/reads an Inspector visit with controlled auth/API fixtures', async ({
   page,
 }) => {
-  await mockCookieSession(page, ['Inspector'])
+  await mockBearerLogin(page, ['Inspector'])
   const driverSearches: unknown[] = []
   const vehicleSearches: unknown[] = []
   const createdVisits: unknown[] = []
@@ -220,7 +225,7 @@ test('serves shared login and creates/reads an Inspector visit with controlled a
 })
 
 test('redirects authenticated non-Inspector users away from Inspector forms', async ({ page }) => {
-  await mockCookieSession(page, ['Admin', 'Client'])
+  await mockBearerLogin(page, ['Admin', 'Client'])
   await page.goto('/login')
   await page.locator('#username').fill('admin@root.com')
   await page.locator('#password').fill('fixture-password')

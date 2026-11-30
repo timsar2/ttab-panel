@@ -1,9 +1,8 @@
 import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http'
-import { InjectionToken, PLATFORM_ID, REQUEST_CONTEXT, inject } from '@angular/core'
-import { isPlatformServer } from '@angular/common'
-import { Observable, defer, map, of, throwError } from 'rxjs'
+import { InjectionToken, inject } from '@angular/core'
+import { Observable, defer, map, throwError } from 'rxjs'
 import { AUTH_CONFIG } from './auth.config'
-import { AuthUser, tenantFromEmail } from '../claims'
+import { tenantFromEmail } from '../claims'
 
 export interface AuthCredentials {
   username: string
@@ -16,59 +15,14 @@ export interface AuthTokens {
   tenant?: string
 }
 export interface AuthBackend {
-  login(credentials: AuthCredentials): Observable<AuthTokens | AuthSession>
-  refresh(tokens: AuthTokens | null): Observable<AuthTokens | AuthSession>
+  login(credentials: AuthCredentials): Observable<AuthTokens>
+  refresh(tokens: AuthTokens | null): Observable<AuthTokens>
   logout(token: string): Observable<unknown>
-  restore?(): Observable<AuthSession | null>
-}
-
-/** Public metadata only. Credentials must never be included in this contract. */
-export interface AuthSession {
-  user: AuthUser
-  expiresAt: number
-}
-
-/** Supplied by the trusted SSR host per request, never serialized to browser state. */
-export interface AuthRequestContext {
-  authSession?: AuthSession | null
-  authApiOrigin?: string
-}
-
-export function validateAuthSession(value: unknown): AuthSession {
-  const session = value as AuthSession | null
-  const user = session?.user
-  if (
-    !session ||
-    !user ||
-    typeof user.id !== 'string' ||
-    !user.id.trim() ||
-    !Number.isFinite(session.expiresAt) ||
-    session.expiresAt <= Date.now() ||
-    typeof user.firstName !== 'string' ||
-    typeof user.lastName !== 'string' ||
-    !Array.isArray(user.roles) ||
-    !user.roles.every(role => typeof role === 'string') ||
-    ![user.businessEntityId, user.companyId].every(
-      id => id === null || (Number.isSafeInteger(id) && (id as number) > 0),
-    )
-  )
-    throw new Error('The authentication server returned an invalid session.')
-  return {
-    expiresAt: session.expiresAt,
-    user: {
-      id: user.id,
-      businessEntityId: user.businessEntityId,
-      companyId: user.companyId,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      roles: [...user.roles],
-    },
-  }
 }
 
 export const AUTH_BYPASS = new HttpContextToken<boolean>(() => false)
 
-function tokensFromEnvelope(value: unknown): AuthTokens {
+export function parseAuthTokens(value: unknown, tenant?: string): AuthTokens {
   const envelope = value as {
     code?: unknown
     result?: Partial<AuthTokens>
@@ -92,6 +46,7 @@ function tokensFromEnvelope(value: unknown): AuthTokens {
     token: result.token,
     refreshToken: result.refreshToken,
     refreshTokenExpiryTime: result.refreshTokenExpiryTime,
+    ...(tenant ? { tenant } : {}),
   }
 }
 
@@ -103,14 +58,11 @@ export const AuthBackend = new InjectionToken<AuthBackend>('AuthBackend', {
 export function createDefaultAuthBackend(): AuthBackend {
   const http = inject(HttpClient)
   const config = inject(AUTH_CONFIG)
-  const server = isPlatformServer(inject(PLATFORM_ID))
-  const requestContext = inject(REQUEST_CONTEXT, { optional: true }) as AuthRequestContext | null
   let tenant = config.tenant
   const options = () => ({
     context: new HttpContext().set(AUTH_BYPASS, true),
     headers: { tenant },
-    withCredentials: config.withCredentials,
-    credentials: config.withCredentials ? ('include' as const) : ('omit' as const),
+    credentials: 'omit' as const,
     transferCache: false as const,
     redirect: 'error' as const,
   })
@@ -123,49 +75,6 @@ export function createDefaultAuthBackend(): AuthBackend {
           ),
     )
   const base = config.apiUrl.replace(/\/$/, '')
-  if (config.mode === 'cookie') {
-    const cookieOptions = () => ({
-      ...options(),
-      credentials: 'same-origin' as const,
-      headers: { 'X-Auth-Request': '1' },
-    })
-    return {
-      login: credentials =>
-        request(() =>
-          http
-            .post<unknown>(
-              `${base}/auth/login`,
-              {
-                [config.loginField]: credentials.username,
-                password: credentials.password,
-              },
-              cookieOptions(),
-            )
-            .pipe(map(validateAuthSession)),
-        ),
-      refresh: () =>
-        request(() =>
-          server
-            ? throwError(() => new Error('Server session restoration is unavailable.'))
-            : http
-                .post<unknown>(`${base}/auth/refresh`, {}, cookieOptions())
-                .pipe(map(validateAuthSession)),
-        ),
-      restore: () =>
-        request(() =>
-          server
-            ? of(
-                requestContext?.authSession
-                  ? validateAuthSession(requestContext.authSession)
-                  : null,
-              )
-            : http
-                .get<unknown>(`${base}/auth/session`, cookieOptions())
-                .pipe(map(validateAuthSession)),
-        ),
-      logout: () => request(() => http.post(`${base}/auth/logout`, {}, cookieOptions())),
-    }
-  }
   return {
     login: ({ username, password }) =>
       request(() => {
@@ -182,9 +91,9 @@ export function createDefaultAuthBackend(): AuthBackend {
           )
           .pipe(
             map(value => {
-              const tokens = tokensFromEnvelope(value)
+              const tokens = parseAuthTokens(value, loginTenant)
               tenant = loginTenant
-              return { ...tokens, tenant: loginTenant }
+              return tokens
             }),
           )
       }),
@@ -197,7 +106,7 @@ export function createDefaultAuthBackend(): AuthBackend {
             { token: tokens?.token, refreshToken: tokens?.refreshToken },
             { ...options(), headers: { tenant: sessionTenant } },
           )
-          .pipe(map(value => ({ ...tokensFromEnvelope(value), tenant: sessionTenant })))
+          .pipe(map(value => parseAuthTokens(value, sessionTenant)))
       }),
     logout: token =>
       request(() =>

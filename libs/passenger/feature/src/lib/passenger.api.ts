@@ -1,5 +1,6 @@
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, HttpContext } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
+import { AUTH_BYPASS, AUTH_CONFIG } from '@org/auth-data-access'
 import { firstValueFrom } from 'rxjs'
 import { decodeRouteGeometry, type GeoJsonLineString } from '@org/shared-route-geometry'
 
@@ -97,6 +98,7 @@ function dataResult(value: unknown): Record<string, unknown> {
 export class PassengerApi {
   private readonly http = inject(HttpClient)
   private readonly identity = inject(PASSENGER_IDENTITY)
+  private readonly authConfig = inject(AUTH_CONFIG)
 
   private scope(): { passengerId: number; companyId: number } {
     const { passengerId, companyId } = this.identity()
@@ -113,13 +115,15 @@ export class PassengerApi {
   }
 
   async requestOtp(phone: string): Promise<void> {
+    const mobile = encodeURIComponent(phone.trim())
     await firstValueFrom(
       this.http.post(
-        '/api/auth/mobile-register',
-        { mobile: phone },
+        `${this.authConfig.apiUrl}/users/mobile-register/${mobile}`,
+        {},
         {
-          headers: { 'X-Auth-Request': '1' },
-          credentials: 'same-origin',
+          context: new HttpContext().set(AUTH_BYPASS, true),
+          headers: { tenant: this.authConfig.tenant },
+          credentials: 'omit',
         },
       ),
     )

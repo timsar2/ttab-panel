@@ -16,6 +16,11 @@
         "tsConfig": "apps/inspection/tsconfig.app.json",
         "assets": [
           {
+            "glob": "web.config",
+            "input": "libs/shared/platform/src/config",
+            "output": "/"
+          },
+          {
             "glob": "**/*",
             "input": "apps/inspection/public"
           }
@@ -52,45 +57,14 @@
         }
       }
     },
-    "build-host": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "production",
-        "^production",
-        "{workspaceRoot}/tools/build-csr-host.mjs",
-        "{workspaceRoot}/tsconfig.base.json"
-      ],
-      "outputs": ["{workspaceRoot}/dist/hosts/inspection"],
-      "defaultConfiguration": "production",
-      "configurations": {
-        "production": {
-          "command": "node tools/build-csr-host.mjs inspection production"
-        },
-        "development": {
-          "command": "node tools/build-csr-host.mjs inspection development"
-        }
-      }
-    },
-    "serve-bff": {
-      "executor": "nx:run-commands",
-      "continuous": true,
-      "options": {
-        "command": "bun --watch apps/inspection/src/server.ts",
-        "env": { "PORT": "4303" }
-      }
-    },
     "serve": {
-      "dependsOn": ["serve-bff"],
       "continuous": true,
       "readyWhen": {
         "signal": true
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
-      "options": {
-        "proxyConfig": "apps/inspection/proxy.conf.json"
-      },
+      "options": {},
       "configurations": {
         "production": {
           "buildTarget": "inspection:build:production"

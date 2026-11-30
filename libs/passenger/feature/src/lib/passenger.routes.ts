@@ -1,7 +1,6 @@
 import { inject, InjectionToken, Signal } from '@angular/core'
 import { CanActivateFn, Router, Routes } from '@angular/router'
-import { AUTH_CONFIG, SessionStore } from '@org/platform'
-import { map } from 'rxjs'
+import { SessionStore } from '@org/platform'
 import { PassengerApi, PASSENGER_IDENTITY, PassengerIdentity } from './passenger.api'
 import { PASSENGER_LOGIN_LANGUAGE, PASSENGER_SET_LANGUAGE } from './passenger.login-config'
 import { PassengerSupportApi } from './support.api'
@@ -35,15 +34,12 @@ export const passengerRoleGuard: CanActivateFn = () => {
 
 const passengerLoginGuard: CanActivateFn = () => {
   const session = inject(SessionStore)
-  const config = inject(AUTH_CONFIG)
   const router = inject(Router)
   const destination = () => {
     const roles = session.user()?.roles ?? []
     return hasPassengerAccess(roles) ? router.parseUrl('/passenger/home') : true
   }
   if (session.isAuthenticated()) return destination()
-  if (config.mode === 'cookie')
-    return session.restore().pipe(map(valid => (valid ? destination() : true)))
   return true
 }
 

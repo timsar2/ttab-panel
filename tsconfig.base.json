@@ -84,7 +84,6 @@
       "@spartan-ng/helm/utils": ["./libs/spartan/utils/src/index.ts"],
       "@org/auth-data-access": ["./libs/shared/auth/data-access/src/index.ts"],
       "@org/http-core": ["./libs/shared/http/core/src/index.ts"],
-      "@org/auth-data-access/node": ["./libs/shared/auth/data-access/src/server/index.ts"],
       "@org/layout": ["./libs/shared/layout/src/index.ts"],
       "@org/auth-feature": ["./libs/shared/auth/feature/src/index.ts"],
       "@org/auth-feature/ui": ["./libs/shared/auth/feature/src/ui.ts"],
@@ -126,7 +125,6 @@
       "@org/transport-lines-feature": ["./libs/transport/lines/feature/src/index.ts"],
       "@org/panel-passengers": ["./libs/panel/passengers/src/index.ts"],
       "@org/platform": ["./libs/shared/platform/src/index.ts"],
-      "@org/platform/node": ["./libs/shared/platform/src/node/index.ts"],
       "@org/platform/testing": ["./libs/shared/platform/src/testing/index.ts"],
       "@org/platform/config": ["./libs/shared/platform/src/config/index.ts"],
       "@org/transport-inspection-data-access": [

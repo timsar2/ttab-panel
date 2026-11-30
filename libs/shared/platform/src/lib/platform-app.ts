@@ -1,5 +1,6 @@
 import {
   EnvironmentProviders,
+  ErrorHandler,
   InjectionToken,
   Provider,
   inject,
@@ -15,11 +16,12 @@ import {
   withInMemoryScrolling,
 } from '@angular/router'
 import { AUTH_APPEARANCE, provideAuthFeature } from '@org/auth-feature'
-import { provideAuth, SessionStore, type AuthConfig } from '@org/auth-data-access'
+import { provideAuth, type AuthConfig } from '@org/auth-data-access'
 import { provideTheme, ThemeStore, type ThemeOptions } from '@org/theme'
 import { PreferencesStore } from './preferences.store'
 import { AppDirectionality } from './app-directionality'
 import { ApiService } from '@org/http-core'
+import { GlobalErrorHandler } from './global-error-handler'
 
 export interface PlatformAppOptions {
   readonly id: string
@@ -43,7 +45,6 @@ export function providePlatformApp(
 ): Array<Provider | EnvironmentProviders> {
   const auth: AuthConfig = {
     apiUrl: '/api',
-    mode: 'cookie',
     tenant: 'root',
     loginUrl: '/login',
     afterLoginUrl: '/workspace',
@@ -58,6 +59,7 @@ export function providePlatformApp(
     },
     provideZonelessChangeDetection(),
     provideBrowserGlobalErrorListeners(),
+    { provide: ErrorHandler, useClass: GlobalErrorHandler },
     provideTheme({
       ...options.theme,
       storageKey: themeStorageKey,
@@ -80,10 +82,6 @@ export function providePlatformApp(
     },
     { provide: Directionality, useClass: AppDirectionality },
     provideAppInitializer(() => inject(PreferencesStore).syncDocument()),
-    provideAppInitializer(() => {
-      // Restore cookie-backed sessions in the background without delaying app bootstrap.
-      inject(SessionStore).restore().subscribe()
-    }),
     provideRouter(
       options.routes,
       withComponentInputBinding(),

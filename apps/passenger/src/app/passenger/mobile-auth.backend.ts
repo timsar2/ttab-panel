@@ -1,12 +1,7 @@
 import { HttpClient } from '@angular/common/http'
 import { inject } from '@angular/core'
 import { map } from 'rxjs'
-import {
-  AUTH_CONFIG,
-  AuthBackend,
-  createDefaultAuthBackend,
-  validateAuthSession,
-} from '@org/platform'
+import { AUTH_CONFIG, AuthBackend, createDefaultAuthBackend, parseAuthTokens } from '@org/platform'
 import type { AuthCredentials } from '@org/platform'
 
 export function passengerAuthBackend(): AuthBackend {
@@ -18,29 +13,18 @@ export function passengerAuthBackend(): AuthBackend {
     login: ({ username, password }: AuthCredentials) =>
       http
         .post<unknown>(
-          `${config.apiUrl.replace(/\/$/, '')}/auth/mobile-login`,
+          `${config.apiUrl.replace(/\/$/, '')}/tokens/`,
           {
             mobile: username,
             otp: password,
           },
           {
-            headers: { 'X-Auth-Request': '1' },
-            credentials: 'same-origin',
+            headers: { tenant: config.tenant },
+            credentials: 'omit',
             transferCache: false,
             redirect: 'error',
           },
         )
-        .pipe(map(validateAuthSession)),
-    logout: () =>
-      http.post(
-        `${config.apiUrl.replace(/\/$/, '')}/auth/mobile-logout`,
-        {},
-        {
-          headers: { 'X-Auth-Request': '1' },
-          credentials: 'same-origin',
-          transferCache: false,
-          redirect: 'error',
-        },
-      ),
+        .pipe(map(value => parseAuthTokens(value, config.tenant))),
   }
 }

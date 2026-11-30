@@ -16,8 +16,6 @@ export interface AuthConfig {
   tenant?: string
   loginUrl?: string
   afterLoginUrl?: string
-  withCredentials?: boolean
-  mode?: 'bearer' | 'cookie'
   loginField?: 'username' | 'email'
 }
 
@@ -94,7 +92,6 @@ function normalize(config?: AuthConfig): NormalizedAuthConfig {
     )
       throw new Error()
     const relative = raw.startsWith('/') && !raw.startsWith('//')
-    if (config?.mode === 'cookie' && !relative) throw new Error()
     if (!relative && !/^https?:\/\//i.test(raw)) throw new Error()
     if (relative) {
       path = raw.replace(/\/+$/, '')
@@ -123,8 +120,6 @@ function normalize(config?: AuthConfig): NormalizedAuthConfig {
     tenant: typeof config?.tenant === 'string' ? config.tenant.trim() || 'root' : 'root',
     loginUrl: localUrl(config?.loginUrl) ? config.loginUrl : '/login',
     afterLoginUrl: safeReturnUrl(config?.afterLoginUrl, '/', config?.loginUrl),
-    withCredentials: config?.withCredentials === true,
-    mode: config?.mode === 'cookie' ? 'cookie' : 'bearer',
     loginField: config?.loginField === 'email' ? 'email' : 'username',
   })
 }
@@ -149,12 +144,10 @@ export function apiRequestPath(url: string, config: NormalizedAuthConfig): strin
   if (!config.configured || unsafeCharacters(url) || url.startsWith('//')) return null
   try {
     let path: string
-    if (url.startsWith('/') && !config.baseUri) {
-      // SSR must never infer a trusted origin from the incoming Host header.
-      if (!config.apiUrl.startsWith('/')) return null
+    if (url.startsWith('/')) {
       path = url.split(/[?#]/, 1)[0]
     } else {
-      const target = config.baseUri ? new URL(url, config.baseUri) : new URL(url)
+      const target = new URL(url)
       if (target.origin !== config.origin || target.username || target.password) return null
       path = target.pathname
     }

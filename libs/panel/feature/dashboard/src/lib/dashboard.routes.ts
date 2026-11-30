@@ -11,9 +11,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core'
-import { HttpHeaders } from '@angular/common/http'
 import type { Signal } from '@angular/core'
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, httpResource } from '@angular/common/http'
 import type { Routes } from '@angular/router'
 import { RouterLink } from '@angular/router'
 import { NeshanMapComponent } from '@org/shared-maps'
@@ -21,6 +20,7 @@ import type { NeshanMapPoint } from '@org/shared-maps'
 import { decodeRouteGeometry } from '@org/shared-route-geometry'
 import type { GeoJsonLineString } from '@org/shared-route-geometry'
 import { authGuard } from '@org/auth-data-access'
+import { SessionStore } from '@org/auth-data-access'
 import { TrackingConnectionService } from '@org/shared-tracking'
 import { DataTable, DataTableColumn, DataTablePage } from '@org/ui-data-table'
 import { HlmButton } from '@spartan-ng/helm/button'
@@ -180,7 +180,19 @@ class DashboardPage {
   protected readonly selectedTripId = signal('')
   protected readonly selectedAt = signal(0)
   protected readonly points = signal<NeshanMapPoint[]>([])
-  protected readonly routeGeoJson = signal<GeoJsonLineString | null>(null)
+  private readonly selectedDirectionId = computed(
+    () => this.trips().find(trip => String(trip.id) === this.selectedTripId())?.directionId ?? null,
+  )
+  private readonly directionResource = httpResource<{
+    result?: { encodedPolyline?: string; routeGeometry?: unknown }
+  }>(() => {
+    const directionId = this.selectedDirectionId()
+    return directionId ? `${this.config.apiUrl}/v1/directions/${directionId}` : undefined
+  })
+  protected readonly routeGeoJson = computed<GeoJsonLineString | null>(() => {
+    const direction = this.directionResource.value()?.result
+    return decodeRouteGeometry(direction?.routeGeometry ?? direction?.encodedPolyline)
+  })
   protected readonly supportRequests = signal<Support[]>([])
   protected readonly supportColumns = computed<readonly DataTableColumn<Support>[]>(() => [
     { accessorKey: 'subject', header: this.language() === 'fa' ? 'موضوع' : 'Subject' },
@@ -223,15 +235,20 @@ class DashboardPage {
       : null
   })
   private readonly http = inject(HttpClient)
+  private readonly session = inject(SessionStore)
   private readonly destroyRef = inject(DestroyRef)
   private loadedCompanyId: number | null = null
-  private trackingClientId = ''
 
   constructor() {
     afterNextRender(() => {
-      this.trackingClientId = globalThis.crypto.randomUUID()
       void this.tracking
-        .connectCookieStream(`/api/auth/tracking-stream?clientId=${this.trackingClientId}`)
+        .configure({
+          hubUrl: `${this.config.apiUrl.replace(/\/api\/?$/, '')}/notifications`,
+          withCredentials: false,
+          headers: { tenant: this.session.tenant() },
+          accessTokenFactory: () => this.session.accessToken(),
+        })
+        .then(() => this.tracking.connect())
         .catch(() => {
           this.trackingError.set(
             this.language() === 'fa'
@@ -257,7 +274,6 @@ class DashboardPage {
     this.selectedTripId.set(control.value)
     this.selectedAt.set(Date.now())
     this.points.set([])
-    this.routeGeoJson.set(null)
     this.error.set('')
     this.trackingError.set('')
     const trip = this.trips().find(item => String(item.id) === this.selectedTripId())
@@ -265,17 +281,11 @@ class DashboardPage {
     const companyId = this.companyId()
     if (selectedTrip && companyId) {
       try {
-        await firstValueFrom(
-          this.http.post(
-            `${this.config.apiUrl}/auth/tracking-group`,
-            {
-              clientId: this.trackingClientId,
-              companyId,
-              driverId: selectedTrip.driverId,
-              tripId: trip?.id ?? null,
-            },
-            { headers: new HttpHeaders({ 'X-Auth-Request': '1' }) },
-          ),
+        await this.tracking.invoke(
+          'SelectActiveTrip',
+          companyId,
+          selectedTrip.driverId,
+          trip?.id ?? null,
         )
       } catch {
         this.trackingError.set(
@@ -344,22 +354,11 @@ class DashboardPage {
     if (!companyId) return
     this.error.set('')
     try {
-      const [directionResponse, stationResponse] = await Promise.all([
-        firstValueFrom(
-          this.http.get<{ result?: { encodedPolyline?: string; routeGeometry?: unknown } }>(
-            `${this.config.apiUrl}/v1/directions/${trip.directionId}`,
-          ),
+      const stationResponse = await firstValueFrom(
+        this.http.post<{ result?: { list?: Station[] } | Station[] }>(
+          `${this.config.apiUrl}/v1/stations/search`,
+          { companyId, directionId: trip.directionId, name: '' },
         ),
-        firstValueFrom(
-          this.http.post<{ result?: { list?: Station[] } | Station[] }>(
-            `${this.config.apiUrl}/v1/stations/search`,
-            { companyId, directionId: trip.directionId, name: '' },
-          ),
-        ),
-      ])
-      const direction = directionResponse.result
-      this.routeGeoJson.set(
-        decodeRouteGeometry(direction?.routeGeometry ?? direction?.encodedPolyline),
       )
       const stationResult = stationResponse.result
       const stations = Array.isArray(stationResult) ? stationResult : (stationResult?.list ?? [])

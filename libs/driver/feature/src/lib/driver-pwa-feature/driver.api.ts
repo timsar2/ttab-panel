@@ -1,8 +1,9 @@
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, HttpContext } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
 import { ShiftTimesStore } from '@org/transport-scheduling-data-access'
 import { firstValueFrom } from 'rxjs'
 import { decodeRouteGeometry, type GeoJsonLineString } from '@org/shared-route-geometry'
+import { AUTH_BYPASS, AUTH_CONFIG } from '@org/auth-data-access'
 
 export interface DriverIdentity {
   readonly driverId: number | null
@@ -205,6 +206,7 @@ function dataResult(value: unknown): Record<string, unknown> {
 @Injectable()
 export class DriverApi {
   private readonly http = inject(HttpClient)
+  private readonly authConfig = inject(AUTH_CONFIG)
   private readonly identity = inject(DRIVER_IDENTITY)
   private readonly shiftTimes = inject(ShiftTimesStore)
   private activeTripCache: ActiveTrip | null | undefined
@@ -322,13 +324,15 @@ export class DriverApi {
   }
 
   async requestOtp(phone: string): Promise<void> {
+    const mobile = encodeURIComponent(phone.trim())
     await firstValueFrom(
       this.http.post(
-        '/api/auth/mobile-register',
-        { mobile: phone },
+        `${this.authConfig.apiUrl}/users/mobile-register/${mobile}`,
+        {},
         {
-          headers: { 'X-Auth-Request': '1' },
-          credentials: 'same-origin',
+          context: new HttpContext().set(AUTH_BYPASS, true),
+          headers: { tenant: this.authConfig.tenant },
+          credentials: 'omit',
         },
       ),
     )
@@ -336,10 +340,14 @@ export class DriverApi {
 
   async verifyOtp(phone: string, otp: string): Promise<boolean> {
     const result = await firstValueFrom(
-      this.http.post<unknown>('/api/auth/login', {
-        username: phone,
-        password: otp,
-      }),
+      this.http.post<unknown>(
+        `${this.authConfig.apiUrl}/tokens/`,
+        {
+          mobile: phone,
+          otp,
+        },
+        { headers: { tenant: this.authConfig.tenant }, credentials: 'omit' },
+      ),
     )
     return record(result)['code'] === '2000'
   }

@@ -19,10 +19,11 @@ export interface PassengerTripNotification {
 export type TrackingConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
 
 export interface TrackingHubConfig {
-  /** Hub URL, e.g. https://api.example.com/notifications or /notifications via BFF/proxy if available. */
+  /** Backend SignalR hub URL. */
   hubUrl: string
   withCredentials?: boolean
   accessTokenFactory?: () => string | Promise<string | null | undefined> | null | undefined
+  headers?: Record<string, string>
 }
 
 export const NOTIFICATION_FROM_SERVER = 'NotificationFromServer'

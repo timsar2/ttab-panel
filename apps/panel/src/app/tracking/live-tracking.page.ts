@@ -8,6 +8,7 @@ import {
 } from '@angular/core'
 import { NeshanLiveLocation, NeshanMapComponent } from '@org/shared-maps'
 import { TrackingConnectionService } from '@org/shared-tracking'
+import { AUTH_CONFIG, SessionStore } from '@org/auth-data-access'
 import { environment } from '@org/platform'
 import { PreferencesStore } from '@org/platform'
 
@@ -113,6 +114,8 @@ import { PreferencesStore } from '@org/platform'
 })
 export class LiveTrackingPage {
   protected readonly tracking = inject(TrackingConnectionService)
+  private readonly authConfig = inject(AUTH_CONFIG)
+  private readonly session = inject(SessionStore)
   protected readonly prefs = inject(PreferencesStore)
   private readonly destroyRef = inject(DestroyRef)
 
@@ -130,7 +133,16 @@ export class LiveTrackingPage {
   )
 
   constructor() {
-    afterNextRender(() => void this.tracking.connectCookieStream())
+    afterNextRender(() => {
+      void this.tracking
+        .configure({
+          hubUrl: `${this.authConfig.apiUrl.replace(/\/api\/?$/, '')}/notifications`,
+          withCredentials: false,
+          headers: { tenant: this.session.tenant() },
+          accessTokenFactory: () => this.session.accessToken(),
+        })
+        .then(() => this.tracking.connect())
+    })
     this.destroyRef.onDestroy(() => {
       void this.tracking.disconnect()
     })

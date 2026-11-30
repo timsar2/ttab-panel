@@ -14,7 +14,6 @@ describe('providePlatformApp', () => {
 
     expect(config.auth).toMatchObject({
       apiUrl: '/api',
-      mode: 'cookie',
       tenant: 'root',
       loginUrl: '/login',
       afterLoginUrl: '/workspace',
