@@ -7,13 +7,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core'
-import { FormField, form } from '@angular/forms/signals'
-import { ActivatedRoute, Router } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { DataTable, DataTableColumn, DataTablePage } from '@org/ui-data-table'
-import { SignalInput } from '@org/ui-forms'
+import { AutocompleteSearch, type BilingualText } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
-import { HlmFieldImports } from '@spartan-ng/helm/field'
 import {
   USER_CAN_MANAGE,
   USER_COMPANY_ID,
@@ -29,7 +27,7 @@ const emptyRows: readonly UserRow[] = []
 @Component({
   selector: 'lib-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, FormField, SignalInput, HlmButton, HlmFieldImports],
+  imports: [DataTable, AutocompleteSearch, RouterLink, HlmButton],
   host: { class: 'block min-w-0 p-4 md:p-8' },
   template: `
     <main [attr.dir]="rtl() ? 'rtl' : 'ltr'">
@@ -70,33 +68,33 @@ const emptyRows: readonly UserRow[] = []
           {{ rtl() ? 'دسترسی مجاز نیست.' : 'You are not authorized to manage users.' }}
         </p>
       } @else {
-        <form class="mb-6 grid items-end gap-3 sm:grid-cols-3" (submit)="search($event)">
-          <div hlmField>
-            <label hlmFieldLabel for="user-name">{{ rtl() ? 'نام کامل' : 'Full name' }}</label>
-            <input
-              libSignalInput
-              id="user-name"
-              type="search"
-              class="min-h-11"
-              [formField]="searchForm.fullName"
-            />
-          </div>
-          <div hlmField>
-            <label hlmFieldLabel for="user-national-id">{{
-              rtl() ? 'کد ملی' : 'National ID'
-            }}</label>
-            <input
-              libSignalInput
-              id="user-national-id"
-              type="search"
-              class="min-h-11"
-              [formField]="searchForm.nationalId"
-            />
-          </div>
-          <button hlmBtn type="submit" variant="outline" class="min-h-11">
-            {{ rtl() ? 'جستجو' : 'Search' }}
-          </button>
-        </form>
+        <div class="mb-6 flex flex-wrap items-end gap-3">
+          <lib-autocomplete-search
+            class="min-w-0 flex-1"
+            id="user-search"
+            [language]="rtl() ? 'fa' : 'en'"
+            [label]="{ en: 'Search users', fa: 'جستجوی کاربر' }"
+            [placeholder]="{ en: 'Name or national ID', fa: 'نام یا کد ملی' }"
+            [clearLabel]="{ en: 'Clear search', fa: 'پاک کردن جستجو' }"
+            [loadingLabel]="{ en: 'Searching...', fa: 'در حال جستجو...' }"
+            [minimumQueryLabel]="{
+              en: 'Enter at least two characters',
+              fa: 'حداقل دو نویسه وارد کنید',
+            }"
+            [emptyLabel]="{ en: 'No matching users', fa: 'کاربری یافت نشد' }"
+            [query]="searchText()"
+            [options]="searchOptions()"
+            [loading]="searching()"
+            [optionId]="rowId"
+            [optionLabel]="searchOptionLabel"
+            [optionDescription]="searchDescription"
+            (queryRequested)="searchUsers($event)"
+            (optionSelected)="open($event)"
+          />
+          <a hlmBtn class="min-h-11" [routerLink]="['add']">
+            {{ rtl() ? 'ثبت کاربر جدید' : 'Register user' }}
+          </a>
+        </div>
         <lib-data-table
           [rows]="rows()"
           [columns]="columns()"
@@ -125,8 +123,9 @@ export class UsersPage {
   private readonly http = userHttp()
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)
-  private readonly draft = signal({ fullName: '', nationalId: '' })
-  protected readonly searchForm = form(this.draft)
+  protected readonly searchText = signal('')
+  protected readonly searchOptions = signal<readonly UserRow[]>([])
+  protected readonly searching = signal(false)
   protected readonly rows = signal<readonly UserRow[]>(emptyRows)
   protected readonly loading = signal(false)
   protected readonly error = signal<string | null>(null)
@@ -156,6 +155,12 @@ export class UsersPage {
     viewChild.required<TemplateRef<{ $implicit: { row: { original: UserRow } } }>>('userName')
   protected readonly rowId = (row: UserRow) => String(row.id)
   protected readonly rowLabel = (row: UserRow) => row.fullName ?? `User ${row.id}`
+  protected readonly searchDescription = (row: UserRow): BilingualText | null =>
+    row.nationalId ? { en: row.nationalId, fa: row.nationalId } : null
+  protected readonly searchOptionLabel = (row: UserRow): BilingualText => ({
+    en: this.rowLabel(row),
+    fa: this.rowLabel(row),
+  })
   protected initials(fullName?: string | null) {
     const parts = fullName?.trim().split(/\s+/).filter(Boolean) ?? []
     return parts.length
@@ -188,7 +193,8 @@ export class UsersPage {
       const response = await firstValueFrom(
         userSearch(this.http, this.config, {
           companyId,
-          ...this.draft(),
+          fullName: '',
+          nationalId: '',
           pageNumber: this.pageIndex() + 1,
           pageSize: this.pageSize(),
         }),
@@ -206,10 +212,30 @@ export class UsersPage {
       if (request === this.request) this.loading.set(false)
     }
   }
-  protected search(event: Event) {
-    event.preventDefault()
-    this.pageIndex.set(0)
-    void this.load()
+  protected async searchUsers(query: string) {
+    this.searchText.set(query)
+    const companyId = this.companyId()
+    if (!this.canManage() || companyId === null || query.trim().length < 2) {
+      this.searchOptions.set(emptyRows)
+      return
+    }
+    this.searching.set(true)
+    try {
+      const response = await firstValueFrom(
+        userSearch(this.http, this.config, {
+          companyId,
+          fullName: /^\d+$/.test(query.trim()) ? '' : query.trim(),
+          nationalId: /^\d+$/.test(query.trim()) ? query.trim() : '',
+          pageNumber: 1,
+          pageSize: 10,
+        }),
+      )
+      this.searchOptions.set(response.result.list)
+    } catch {
+      this.searchOptions.set(emptyRows)
+    } finally {
+      this.searching.set(false)
+    }
   }
   protected changePage(page: { pageIndex: number; pageSize: number }) {
     this.pageIndex.set(page.pageIndex)

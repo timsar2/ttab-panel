@@ -8,8 +8,6 @@ import {
 import { providePlatformApp } from '@org/platform'
 import { PreferencesStore } from '@org/platform'
 import { appRoutes } from './app.routes'
-import { AuthBackend } from '@org/platform'
-import { passengerAuthBackend } from './passenger/mobile-auth.backend'
 import { ShiftTimesStore } from '@org/transport-scheduling-data-access'
 import { provideServiceWorker } from '@angular/service-worker'
 import { environment } from '../environments/environment'
@@ -19,10 +17,14 @@ export const appConfig: ApplicationConfig = {
     ...providePlatformApp({
       id: 'passenger',
       brandName: 'Passenger',
-      auth: { apiUrl: environment.apiUrl, afterLoginUrl: '/passenger/home' },
+      auth: {
+        apiUrl: environment.apiUrl,
+        afterLoginUrl: '/passenger/home',
+        loginField: 'username',
+        loginMethod: 'mobileOtp',
+      },
       routes: appRoutes,
     }),
-    { provide: AuthBackend, useFactory: passengerAuthBackend },
     provideAppInitializer(() => {
       inject(ShiftTimesStore)
     }),

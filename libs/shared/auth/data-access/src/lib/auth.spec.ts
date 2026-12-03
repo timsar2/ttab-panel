@@ -205,6 +205,27 @@ describe('auth data access', () => {
     expect(session.errorCode()).toBeNull()
   })
 
+  it('uses the shared mobile OTP login request for username-based apps', async () => {
+    const { session, controller } = setup({
+      apiUrl: api,
+      tenant: 'root',
+      loginField: 'username',
+      loginMethod: 'mobileOtp',
+    })
+    const login = session.login({ username: ' 09368937323 ', password: '123456' })
+    const request = controller.expectOne(`${api}/tokens/`)
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toEqual({ mobile: '09368937323', otp: '123456' })
+    expect(request.request.headers.get('tenant')).toBe('root')
+    expect(request.request.headers.has('Authorization')).toBe(false)
+    expect(request.request.withCredentials).toBe(false)
+    expect(request.request.transferCache).toBe(false)
+    expect(request.request.context.get(AUTH_BYPASS)).toBe(true)
+    request.flush(envelope())
+    expect(await login).toBe(true)
+    expect(session.tenant()).toBe('root')
+  })
+
   it('maps the real token namespaced SID before the legacy unqualified SID', async () => {
     const { session, controller } = setup()
     await signIn(

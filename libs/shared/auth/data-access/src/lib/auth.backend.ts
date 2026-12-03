@@ -78,12 +78,13 @@ export function createDefaultAuthBackend(): AuthBackend {
   return {
     login: ({ username, password }) =>
       request(() => {
-        const email = username.trim()
-        const loginTenant = tenantFromEmail(email)
+        const mobileLogin = config.loginMethod === 'mobileOtp'
+        const identity = username.trim()
+        const loginTenant = mobileLogin ? tenant : tenantFromEmail(identity)
         return http
           .post<unknown>(
-            `${base}/tokens/get-by-email/`,
-            { email, password },
+            mobileLogin ? `${base}/tokens/` : `${base}/tokens/get-by-email/`,
+            mobileLogin ? { mobile: identity, otp: password } : { email: identity, password },
             {
               ...options(),
               headers: { tenant: loginTenant },

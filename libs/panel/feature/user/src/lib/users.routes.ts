@@ -79,6 +79,11 @@ export function createUserRoutes(config: UserFeatureConfig): Routes {
       data: { breadcrumb: config.heading ?? 'Users' },
       children: [
         {
+          path: 'add',
+          data: { breadcrumb: null },
+          loadComponent: () => import('./user-create-page').then(m => m.UserCreatePage),
+        },
+        {
           path: '',
           pathMatch: 'full',
           loadComponent: () => import('./users-page').then(m => m.UsersPage),
@@ -112,7 +117,7 @@ export function userDetail(http: HttpClient, config: UserFeatureConfig, id: numb
 }
 
 export interface SetUserPayload {
-  readonly id: number
+  readonly id?: number
   readonly companyId: number
   readonly mobileNumber: string
   readonly phoneNumber: string | null
@@ -150,6 +155,10 @@ export const USER_IMAGE_FILE_TYPES = TRANSPORT_IMAGE_FILE_TYPES
 
 export function updateUser(http: HttpClient, config: UserFeatureConfig, payload: SetUserPayload) {
   return http.put<{ result: UserDetail }>(`${config.apiUrl}/users`, payload)
+}
+
+export function createUser(http: HttpClient, config: UserFeatureConfig, payload: SetUserPayload) {
+  return http.post<{ result: UserDetail }>(`${config.apiUrl}/users`, payload)
 }
 
 export function deleteUser(http: HttpClient, config: UserFeatureConfig, id: number) {

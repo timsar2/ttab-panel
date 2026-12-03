@@ -17,6 +17,7 @@ export interface AuthConfig {
   loginUrl?: string
   afterLoginUrl?: string
   loginField?: 'username' | 'email'
+  loginMethod?: 'email' | 'mobileOtp'
 }
 
 export interface NormalizedAuthConfig extends Required<AuthConfig> {
@@ -121,6 +122,7 @@ function normalize(config?: AuthConfig): NormalizedAuthConfig {
     loginUrl: localUrl(config?.loginUrl) ? config.loginUrl : '/login',
     afterLoginUrl: safeReturnUrl(config?.afterLoginUrl, '/', config?.loginUrl),
     loginField: config?.loginField === 'email' ? 'email' : 'username',
+    loginMethod: config?.loginMethod === 'mobileOtp' ? 'mobileOtp' : 'email',
   })
 }
 

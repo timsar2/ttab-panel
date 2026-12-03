@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs'
 import {
   UserFeatureConfig,
   deleteUser,
+  createUser,
   userDetail,
   updateUser,
   userProfileImagePayload,
@@ -118,6 +119,28 @@ describe('User feature API adapters', () => {
     expect(write.request.body.profileImage).toBeUndefined()
     write.flush({ result: { id: 81, cityId: 3 } })
     await expect(update).resolves.toMatchObject({ result: { id: 81 } })
+  })
+
+  it('creates users with the legacy collection POST and matching payload model', async () => {
+    const payload = {
+      companyId: 27,
+      mobileNumber: '09120000000',
+      phoneNumber: null,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: null,
+      cityId: 3,
+      nationalId: null,
+      address: '',
+      postalCode: null,
+      coordinate: null,
+    } as const
+    const response = firstValueFrom(createUser(TestBed.inject(HttpClient), config, payload))
+    const request = TestBed.inject(HttpTestingController).expectOne('/alternate-api/users')
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toEqual(payload)
+    request.flush({ result: { id: 82, cityId: 3 } })
+    await expect(response).resolves.toMatchObject({ result: { id: 82 } })
   })
 
   it('deletes the requested user id through the configured endpoint', async () => {
