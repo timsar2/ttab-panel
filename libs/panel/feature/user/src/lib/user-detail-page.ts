@@ -251,15 +251,6 @@ const profileImagePolicy = {
         }
       }
       @if (isAdmin() && user()) {
-        <lib-confirm-dialog
-          [(open)]="resetPasswordOpen"
-          [title]="rtl() ? 'بازیابی رمز عبور' : 'Reset password'"
-          [description]="resetPasswordDescription()"
-          [confirmLabel]="rtl() ? 'بازیابی' : 'Reset'"
-          [cancelLabel]="rtl() ? 'انصراف' : 'Cancel'"
-          [busy]="resetting()"
-          (confirmed)="confirmResetPassword()"
-        />
         @if (resetFormOpen()) {
           <section class="mb-6 rounded-lg border p-4" aria-label="Reset password">
             <h2 class="text-muted-foreground text-sm">
@@ -271,7 +262,6 @@ const profileImagePolicy = {
                   rtl() ? 'رمز عبور جدید' : 'New password'
                 }}</label>
                 <input
-                  libSignalInput
                   class="min-h-11"
                   id="reset-new-password"
                   type="password"
@@ -289,7 +279,6 @@ const profileImagePolicy = {
                   rtl() ? 'تایید رمز عبور' : 'Confirm password'
                 }}</label>
                 <input
-                  libSignalInput
                   class="min-h-11"
                   id="reset-confirm-password"
                   type="password"
@@ -369,7 +358,6 @@ export class UserDetailPage {
     () => !['keep', 'replace', 'remove'].includes(this.image().kind),
   )
   protected readonly isAdmin = computed(() => this.session.user()?.roles.includes('Admin') ?? false)
-  protected readonly resetPasswordOpen = signal(false)
   protected readonly resetFormOpen = signal(false)
   protected readonly resetting = signal(false)
   protected readonly resetPasswordError = signal<string | null>(null)
@@ -412,10 +400,10 @@ export class UserDetailPage {
   }
 
   protected async load() {
-    const id = Number(this.route.snapshot.paramMap.get('id'))
+    const id = this.route.snapshot.paramMap.get('id')
     const companyId = this.companyId()
     const request = ++this.request
-    if (!this.canManage() || companyId === null || !Number.isSafeInteger(id) || id < 1) {
+    if (!this.canManage() || companyId === null || !id) {
       this.error.set(
         this.rtl()
           ? 'شناسه یا دسترسی شرکت نامعتبر است.'
@@ -530,16 +518,8 @@ export class UserDetailPage {
   }
 
   protected openResetPassword(): void {
-    const record = this.user()
-    if (!record || !this.isAdmin() || this.resetting()) return
-    this.resetPasswordError.set(null)
-    this.resetDraft.set({ newPassword: '', confirmPassword: '' })
-    this.resetFormOpen.set(false)
-    this.resetPasswordOpen.set(true)
-  }
-
-  protected confirmResetPassword(): void {
     this.resetFormOpen.set(true)
+    this.resetDraft.set({ newPassword: '', confirmPassword: '' })
   }
 
   protected async resetPassword(event: Event) {
@@ -565,7 +545,6 @@ export class UserDetailPage {
         }),
       )
       this.resetFormOpen.set(false)
-      this.resetPasswordOpen.set(false)
       this.resetDraft.set({ newPassword: '', confirmPassword: '' })
     } catch {
       this.resetPasswordError.set(
@@ -578,7 +557,6 @@ export class UserDetailPage {
 
   protected cancelReset(): void {
     this.resetFormOpen.set(false)
-    this.resetPasswordOpen.set(false)
     this.resetPasswordError.set(null)
     this.resetDraft.set({ newPassword: '', confirmPassword: '' })
   }

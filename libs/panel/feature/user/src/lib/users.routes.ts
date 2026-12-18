@@ -127,7 +127,7 @@ export function userSearch(
   return http.post<UserSearchResponse>(`${config.apiUrl}/users/search`, query)
 }
 
-export function userDetail(http: HttpClient, config: UserFeatureConfig, id: number) {
+export function userDetail(http: HttpClient, config: UserFeatureConfig, id: string) {
   return http.get<{ result: UserDetail }>(`${config.apiUrl}/users/${id}`)
 }
 
@@ -203,7 +203,10 @@ export function userResetPassword(
   id: number,
   payload: AdminResetPasswordPayload,
 ) {
-  return http.post(`${config.apiUrl}/users/${id}/reset-password`, payload)
+  return http.post(`${config.apiUrl}/users/${id}/reset-password`, {
+    newPassword: payload.newPassword,
+    confirmNewPassword: payload.confirmPassword,
+  })
 }
 
 export interface SearchUsersDirectRequest {
