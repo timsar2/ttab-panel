@@ -3,6 +3,7 @@ import { FormField, form } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { FileUploadControl, SignalInput, UploadSelection } from '@org/ui-forms'
+import { LocationPickerComponent } from '@org/shared-maps'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
 import {
@@ -48,7 +49,15 @@ const emptyDraft: UserDraft = {
 @Component({
   selector: 'lib-user-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormField, SignalInput, FileUploadControl, HlmButton, HlmFieldImports, RouterLink],
+  imports: [
+    FormField,
+    SignalInput,
+    FileUploadControl,
+    HlmButton,
+    HlmFieldImports,
+    LocationPickerComponent,
+    RouterLink,
+  ],
   host: { class: 'block min-w-0 p-4 md:p-8' },
   template: `
     <main [attr.dir]="rtl() ? 'rtl' : 'ltr'">
@@ -91,6 +100,18 @@ const emptyDraft: UserDraft = {
               />
             </div>
           }
+          <div hlmField class="sm:col-span-2">
+            <label hlmFieldLabel for="user-location">{{ label('location') }}</label>
+            <lib-location-picker
+              inputId="user-location"
+              [apiKey]="config.neshanMapApiKey ?? null"
+              [serviceApiKey]="config.neshanServiceApiKey ?? null"
+              [language]="language()"
+              [location]="coordinate()"
+              [disabled]="saving() || !canManage()"
+              (locationChange)="setCoordinate($event)"
+            />
+          </div>
           <lib-file-upload
             class="sm:col-span-2"
             id="user-profile-image"
@@ -156,9 +177,13 @@ export class UserCreatePage {
     'postalCode',
     'address',
   ]
-  protected readonly numberFields: readonly ('cityId' | 'lat' | 'lng')[] = ['cityId', 'lat', 'lng']
+  protected readonly numberFields: readonly 'cityId'[] = ['cityId']
+  protected readonly coordinate = computed(() => {
+    const { lat, lng } = this.draft()
+    return lat === null || lng === null ? null : { lat, lng }
+  })
 
-  protected label(key: keyof UserDraft) {
+  protected label(key: keyof UserDraft | 'location') {
     const labels = this.rtl()
       ? {
           firstName: 'نام',
@@ -170,6 +195,7 @@ export class UserCreatePage {
           cityId: 'شناسه شهر',
           address: 'نشانی',
           postalCode: 'کد پستی',
+          location: 'موقعیت مکانی',
           lat: 'عرض جغرافیایی',
           lng: 'طول جغرافیایی',
         }
@@ -183,10 +209,15 @@ export class UserCreatePage {
           cityId: 'City ID',
           address: 'Address',
           postalCode: 'Postal code',
+          location: 'Location',
           lat: 'Latitude',
           lng: 'Longitude',
         }
     return labels[key]
+  }
+
+  protected setCoordinate(location: { readonly lat: number; readonly lng: number }) {
+    this.draft.update(draft => ({ ...draft, lat: location.lat, lng: location.lng }))
   }
 
   protected async save(event: Event) {

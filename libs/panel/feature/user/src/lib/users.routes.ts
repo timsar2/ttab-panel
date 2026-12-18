@@ -13,6 +13,8 @@ export interface UserFeatureConfig {
   readonly companyId: () => Signal<number | null>
   readonly canManage: () => Signal<boolean>
   readonly language?: () => Signal<'en' | 'fa'>
+  readonly neshanMapApiKey?: string | null
+  readonly neshanServiceApiKey?: string | null
   readonly heading?: string
   /** Consumer-owned role/access guard; authorization must also be enforced by the API. */
   readonly canActivate?: CanActivateFn

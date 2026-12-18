@@ -43,8 +43,13 @@ export function createShiftRoutes(config: ShiftFeatureConfig): Routes {
           loadComponent: () => import('./ui/shift-editor').then(module => module.ShiftEditor),
         },
         {
+          path: ':id/edit',
+          data: { breadcrumb: 'Edit shift' },
+          loadComponent: () => import('./ui/shift-editor').then(module => module.ShiftEditor),
+        },
+        {
           path: 'detail/:id',
-          data: { breadcrumb: 'Shift details' },
+          data: { breadcrumb: 'Edit shift' },
           loadComponent: () => import('./ui/shift-editor').then(module => module.ShiftEditor),
         },
       ],

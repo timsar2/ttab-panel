@@ -22,7 +22,7 @@ import {
   ShiftTime,
   schedulingId,
 } from '@org/transport-scheduling-data-access'
-import { SignalInput } from '@org/ui-forms'
+import { JalaliDatePicker, SignalInput } from '@org/ui-forms'
 import { HlmAlertImports } from '@spartan-ng/helm/alert'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmDialogImports } from '@spartan-ng/helm/dialog'
@@ -55,6 +55,7 @@ const emptyGroup = (): ShiftGroupDraft => ({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormField,
+    JalaliDatePicker,
     RouterLink,
     SignalInput,
     HlmAlertImports,
@@ -257,13 +258,13 @@ const emptyGroup = (): ShiftGroupDraft => ({
           </div>
           <div class="grid gap-4 sm:grid-cols-2">
             <div hlmField>
-              <label hlmFieldLabel for="group-date">{{ t('startDate') }}</label
-              ><input
-                libSignalInput
-                id="group-date"
-                type="date"
-                class="min-h-11"
-                [formField]="groupForm.startDate"
+              <label hlmFieldLabel for="group-date">{{ t('startDate') }}</label>
+              <lib-jalali-date-picker
+                inputId="group-date"
+                [language]="language()"
+                [value]="groupDraft().startDate || null"
+                [disabled]="groupSaving()"
+                (valueChange)="setGroupStartDate($event)"
               />
               @if (groupForm.startDate().touched() && groupForm.startDate().invalid()) {
                 <hlm-field-error [forceShow]="true">{{ t('dateRequired') }}</hlm-field-error>
@@ -465,6 +466,9 @@ export class ShiftEditor {
       ...value,
       shiftTypeId: Number((event.target as HTMLSelectElement).value) || 0,
     }))
+  }
+  protected setGroupStartDate(startDate: string | null) {
+    this.groupDraft.update(value => ({ ...value, startDate: startDate ?? '' }))
   }
   protected setOffShift(event: Event) {
     const checked = (event.target as HTMLInputElement).checked

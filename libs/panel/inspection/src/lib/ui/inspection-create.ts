@@ -28,6 +28,7 @@ import {
   inspectionDate,
 } from '@org/transport-inspection-data-access'
 import { HlmButton } from '@spartan-ng/helm/button'
+import { JalaliDatePicker } from '@org/ui-forms'
 import { Subscription, firstValueFrom } from 'rxjs'
 import {
   INSPECTION_LANGUAGE,
@@ -82,7 +83,7 @@ function validDate(value: string): boolean {
 @Component({
   selector: 'lib-inspection-create-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, HlmButton, FormField],
+  imports: [RouterLink, HlmButton, FormField, JalaliDatePicker],
   host: { class: 'block min-w-0 p-4 md:p-8' },
   template: `
     <a
@@ -184,14 +185,16 @@ function validDate(value: string): boolean {
               {{ t('next') }}
             </button>
           </div>
-          <label class="grid gap-2 text-sm" for="inspection-date"
-            >{{ t('date')
-            }}<input
-              id="inspection-date"
-              class="bg-background min-h-11 rounded-md border px-3"
-              type="date"
-              [formField]="visitForm.inspectionDate"
-          /></label>
+          <div class="grid gap-2 text-sm">
+            <label for="inspection-date">{{ t('date') }}</label>
+            <lib-jalali-date-picker
+              inputId="inspection-date"
+              [language]="language()"
+              [value]="visitModel().inspectionDate || null"
+              [disabled]="saving()"
+              (valueChange)="setInspectionDate($event)"
+            />
+          </div>
           <label class="grid gap-2 text-sm" for="inspection-description"
             >{{ t('description')
             }}<textarea
@@ -314,6 +317,9 @@ export class InspectionCreatePage {
     return checkLabels[check]
   }
   protected inspectionCheckAnswerLabel = inspectionCheckAnswerLabel
+  protected setInspectionDate(inspectionDate: string | null) {
+    this.visitModel.update(model => ({ ...model, inspectionDate: inspectionDate ?? '' }))
+  }
   protected searchDrivers() {
     const epoch = ++this.driverEpoch
     this.driverSubscription?.unsubscribe()

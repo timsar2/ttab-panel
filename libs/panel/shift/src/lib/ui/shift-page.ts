@@ -73,8 +73,8 @@ export function shiftTableColumns(
         (retry)="reload()"
       />
       <ng-template #actions let-item>
-        <a hlmBtn variant="outline" class="min-h-11" [routerLink]="['detail', item.id]">
-          {{ t('details') }}
+        <a hlmBtn variant="outline" class="min-h-11" [routerLink]="[item.id, 'edit']">
+          {{ t('editShift') }}
         </a>
       </ng-template>
     </main>

@@ -3,7 +3,7 @@ import { of } from 'rxjs'
 import { createShiftRoutes } from './shift.routes'
 
 describe('Shift route factory', () => {
-  it('exposes the company-scoped list, add, and detail route shapes', () => {
+  it('exposes the company-scoped list, add, edit, and legacy detail route shapes', () => {
     const config = {
       apiUrl: '/api',
       endpoints: {
@@ -23,7 +23,7 @@ describe('Shift route factory', () => {
     for (const path of ['shift', 'scheduling']) {
       const root = createShiftRoutes({ ...config, path })[0]
       expect(root.path).toBe(path)
-      expect(root.children?.map(route => route.path)).toEqual(['', 'add', 'detail/:id'])
+      expect(root.children?.map(route => route.path)).toEqual(['', 'add', ':id/edit', 'detail/:id'])
     }
   })
 })

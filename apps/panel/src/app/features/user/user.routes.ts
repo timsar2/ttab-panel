@@ -2,6 +2,7 @@ import { computed, inject } from '@angular/core'
 import { hasAnyRole, requireAnyRole, SessionStore, PreferencesStore } from '@org/platform'
 import { createUserRoutes } from '@org/panel-users'
 import { CompanyContextStore } from '@org/transport-company-data-access'
+import { panelConfig } from '../../panel.config'
 
 const userManagementRoles = ['Admin', 'Manager'] as const
 
@@ -21,5 +22,7 @@ export function createPanelUserRoutes() {
       return computed(() => hasAnyRole(session.user()?.roles, userManagementRoles))
     },
     language: () => inject(PreferencesStore).language,
+    neshanMapApiKey: panelConfig.neshanMapApiKey,
+    neshanServiceApiKey: panelConfig.neshanServiceApiKey,
   })
 }

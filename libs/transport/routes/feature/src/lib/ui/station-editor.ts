@@ -29,8 +29,7 @@ import {
 } from '@org/transport-routes-data-access'
 import {
   generateNeshanRoutePolyline,
-  NeshanLiveLocation,
-  NeshanMapComponent,
+  LocationPickerComponent,
   NeshanMapPoint,
 } from '@org/shared-maps'
 import { HlmButton } from '@spartan-ng/helm/button'
@@ -67,7 +66,7 @@ const emptyStation: StationFormModel = {
     FormField,
     HlmButton,
     HlmFieldImports,
-    NeshanMapComponent,
+    LocationPickerComponent,
     RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -149,42 +148,15 @@ const emptyStation: StationFormModel = {
               <label hlmFieldLabel for="station-coordinate">{{
                 language() === 'fa' ? 'موقعیت مکانی' : 'Station location'
               }}</label>
-              <div class="flex gap-2">
-                <input
-                  class="bg-muted min-h-11 w-full"
-                  id="station-coordinate"
-                  type="text"
-                  disabled
-                  [value]="coordinateText()"
-                  [placeholder]="
-                    language() === 'fa'
-                      ? 'برای انتخاب موقعیت نقشه را باز کنید'
-                      : 'Open the map to select a location'
-                  "
-                />
-                <button
-                  hlmBtn
-                  variant="outline"
-                  type="button"
-                  class="min-h-11 min-w-11"
-                  [attr.aria-label]="
-                    language() === 'fa' ? 'انتخاب موقعیت روی نقشه' : 'Select location on map'
-                  "
-                  (click)="openMap()"
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    class="size-5"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                  >
-                    <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-                    <circle cx="12" cy="10" r="2.5" />
-                  </svg>
-                </button>
-              </div>
+              <lib-location-picker
+                inputId="station-coordinate"
+                [apiKey]="config.neshanMapApiKey ?? null"
+                [serviceApiKey]="config.neshanServiceApiKey ?? null"
+                [language]="language()"
+                [location]="coordinate()"
+                [disabled]="saving() || !canManage()"
+                (locationChange)="setCoordinate($event)"
+              />
             </div>
             <div hlmField>
               <label hlmFieldLabel for="station-order">{{
@@ -323,86 +295,6 @@ const emptyStation: StationFormModel = {
           }
         </form>
       }
-      @if (mapOpen()) {
-        <div class="fixed inset-0 z-50 grid place-items-center p-3 sm:p-6">
-          <button
-            type="button"
-            class="bg-background/80 absolute inset-0 size-full"
-            [attr.aria-label]="language() === 'fa' ? 'بستن نقشه' : 'Close map'"
-            (click)="closeMap()"
-          ></button>
-          <section
-            role="dialog"
-            aria-modal="true"
-            [attr.aria-label]="
-              language() === 'fa'
-                ? 'انتخاب موقعیت ایستگاه روی نقشه'
-                : 'Select station location on map'
-            "
-            class="bg-background relative z-10 flex h-[min(92dvh,52rem)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border shadow-2xl"
-          >
-            <header class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-              <div>
-                <h2 class="font-semibold">
-                  {{ language() === 'fa' ? 'انتخاب موقعیت ایستگاه' : 'Choose station location' }}
-                </h2>
-                <p class="text-muted-foreground mt-1 text-sm">
-                  {{
-                    language() === 'fa'
-                      ? 'روی نقشه کلیک کنید تا مختصات انتخاب شود.'
-                      : 'Click the map to choose coordinates.'
-                  }}
-                </p>
-              </div>
-              <button hlmBtn variant="outline" type="button" class="min-h-11" (click)="closeMap()">
-                {{ language() === 'fa' ? 'بستن' : 'Close' }}
-              </button>
-            </header>
-            <div class="min-h-0 flex-1 p-3">
-              <lib-neshan-map
-                class="block h-full"
-                [apiKey]="config.neshanMapApiKey ?? null"
-                [serviceApiKey]="config.neshanServiceApiKey ?? null"
-                [language]="language()"
-                [selectLocation]="true"
-                [fitContainer]="true"
-                [liveLocation]="mapLocation()"
-                [followLive]="true"
-                (locationSelect)="pickLocation($event)"
-              />
-            </div>
-            <footer class="flex flex-wrap items-center justify-between gap-3 border-t p-4">
-              <span class="text-muted-foreground text-sm" aria-live="polite">{{
-                mapLocation()
-                  ? mapCoordinateText()
-                  : language() === 'fa'
-                    ? 'موقعیتی انتخاب نشده است'
-                    : 'No location selected'
-              }}</span>
-              <div class="flex gap-2">
-                <button
-                  hlmBtn
-                  variant="outline"
-                  type="button"
-                  class="min-h-11"
-                  (click)="closeMap()"
-                >
-                  {{ language() === 'fa' ? 'انصراف' : 'Cancel' }}
-                </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  class="min-h-11"
-                  [disabled]="!mapLocation()"
-                  (click)="applyMapLocation()"
-                >
-                  {{ language() === 'fa' ? 'ثبت موقعیت' : 'Use location' }}
-                </button>
-              </div>
-            </footer>
-          </section>
-        </div>
-      }
     </main>
   `,
 })
@@ -426,15 +318,14 @@ export class StationEditor {
   protected readonly loadingDetail = signal(false)
   protected readonly saving = signal(false)
   protected readonly error = signal('')
-  protected readonly mapOpen = signal(false)
-  protected readonly mapLocation = signal<NeshanLiveLocation | null>(null)
-  protected readonly coordinateText = computed(() => {
+  protected readonly coordinate = computed(() => {
     const { lat, lng } = this.draft()
-    return lat !== '' && lng !== '' ? `${lat}, ${lng}` : ''
-  })
-  protected readonly mapCoordinateText = computed(() => {
-    const point = this.mapLocation()
-    return point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : ''
+    if (lat === '' || lng === '') return null
+    const latitude = Number(lat)
+    const longitude = Number(lng)
+    return Number.isFinite(latitude) && Number.isFinite(longitude)
+      ? { lat: latitude, lng: longitude }
+      : null
   })
   protected readonly orderedStations = signal<RouteStation[]>([])
   protected readonly draft = signal<StationFormModel>({ ...emptyStation })
@@ -539,29 +430,9 @@ export class StationEditor {
   protected move(index: number, delta: number) {
     this.reorder(index, index + delta)
   }
-  protected openMap() {
-    const draft = this.draft()
-    const lat = Number(draft.lat)
-    const lng = Number(draft.lng)
-    this.mapLocation.set(
-      Number.isFinite(lat) && Number.isFinite(lng) && draft.lat !== '' && draft.lng !== ''
-        ? { lat, lng }
-        : null,
-    )
-    this.mapOpen.set(true)
-  }
-  protected pickLocation(coordinate: { readonly lat: number; readonly lng: number }) {
-    this.mapLocation.set({ ...coordinate })
-  }
-  protected applyMapLocation() {
-    const location = this.mapLocation()
-    if (!location) return
+  protected setCoordinate(location: { readonly lat: number; readonly lng: number }) {
     this.stationForm.lat().value.set(String(location.lat))
     this.stationForm.lng().value.set(String(location.lng))
-    this.mapOpen.set(false)
-  }
-  protected closeMap() {
-    this.mapOpen.set(false)
   }
   protected reloadStations() {
     const directionId = this.directionId()

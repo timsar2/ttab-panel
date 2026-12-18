@@ -13,7 +13,13 @@ import { FormField, form, required, submit } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { map, merge } from 'rxjs'
 import { PeopleSearchStore, PersonRow, personId } from '@org/transport-people-data-access'
-import { AutocompleteSearch, LookupSelect, type BilingualText } from '@org/ui-forms'
+import {
+  AutocompleteSearch,
+  gregorianDateToJalali,
+  JalaliDatePicker,
+  LookupSelect,
+  type BilingualText,
+} from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
 import { DRIVER_LINE_CONFIG } from '../driver-line.routes'
@@ -73,7 +79,15 @@ const emptyDraft = (): Draft => ({
 
 @Component({
   selector: 'lib-driver-line-page',
-  imports: [AutocompleteSearch, FormField, HlmButton, HlmFieldImports, LookupSelect, RouterLink],
+  imports: [
+    AutocompleteSearch,
+    FormField,
+    HlmButton,
+    HlmFieldImports,
+    JalaliDatePicker,
+    LookupSelect,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0 p-4 md:p-8' },
   template: `
@@ -150,8 +164,8 @@ const emptyDraft = (): Draft => ({
                     <td class="p-3">{{ row.companyName }}</td>
                     <td class="p-3">{{ row.directionName }}</td>
                     <td class="p-3">{{ row.lineName }}</td>
-                    <td class="p-3">{{ date(row.fromDate) }}</td>
-                    <td class="p-3">{{ date(row.toDate) }}</td>
+                    <td class="p-3">{{ displayDate(row.fromDate) }}</td>
+                    <td class="p-3">{{ displayDate(row.toDate) }}</td>
                     <td class="p-3">
                       <a
                         class="underline"
@@ -249,20 +263,20 @@ const emptyDraft = (): Draft => ({
             />
             <div hlmField>
               <label hlmFieldLabel for="assignment-from">{{ copy('from') }}</label
-              ><input
-                class="min-h-11 w-full"
-                id="assignment-from"
-                type="date"
-                [formField]="assignmentForm.fromDate"
+              ><lib-jalali-date-picker
+                inputId="assignment-from"
+                [language]="language()"
+                [value]="draft().fromDate || null"
+                (valueChange)="setDate('fromDate', $event)"
               />
             </div>
             <div hlmField>
               <label hlmFieldLabel for="assignment-to">{{ copy('to') }}</label
-              ><input
-                class="min-h-11 w-full"
-                id="assignment-to"
-                type="date"
-                [formField]="assignmentForm.toDate"
+              ><lib-jalali-date-picker
+                inputId="assignment-to"
+                [language]="language()"
+                [value]="draft().toDate || null"
+                (valueChange)="setDate('toDate', $event)"
               />
             </div>
             @if (error()) {
@@ -501,8 +515,14 @@ export class DriverLinePage {
     }
     return values[key] ?? { en: key, fa: key }
   }
+  protected displayDate(value: string) {
+    return gregorianDateToJalali(value, this.language() === 'fa')
+  }
   protected date(value: string) {
     return value?.slice(0, 10) ?? ''
+  }
+  protected setDate(field: 'fromDate' | 'toDate', value: string | null) {
+    this.draft.update(draft => ({ ...draft, [field]: value ?? '' }))
   }
   protected loadList() {
     const companyId = this.company()
