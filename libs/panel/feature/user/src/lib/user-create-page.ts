@@ -115,7 +115,7 @@ const emptyDraft: UserDraft = {
             <label hlmFieldLabel for="user-city">{{ label('cityId') }}</label>
             <select
               id="user-city"
-              [value]="editor.cityId().value() ?? ''"
+              [value]="editor.cityId().value()"
               (change)="setCityId($any($event.target).value)"
               [disabled]="provinceId() === null"
             >
