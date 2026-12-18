@@ -21,10 +21,8 @@ import {
   lucideRoute,
   lucideMapPin,
   lucideWaypoints,
-  lucideUserRoundCheck,
   lucideMap,
   lucideLifeBuoy,
-  lucideUserRoundCog,
   lucideClipboardCheck,
 } from '@ng-icons/lucide'
 
@@ -63,6 +61,14 @@ export function navigationFor(
       hint: choose,
     },
     {
+      id: 'user-management',
+      label: rtl ? 'مدیریت کاربران (مستقیم)' : 'User Management (Direct)',
+      icon: lucideUsers,
+      group: administration,
+      commands: companyId ? ['/client', companyId, 'users', 'management'] : undefined,
+      hint: choose,
+    },
+    {
       id: 'drivers',
       label: rtl ? 'رانندگان' : 'Drivers',
       icon: lucideIdCard,
@@ -89,7 +95,7 @@ export function navigationFor(
     {
       id: 'driver-line',
       label: rtl ? 'خط راننده' : 'Driver-line assignments',
-      icon: lucideUserRoundCog,
+      icon: lucideIdCard,
       group: operations,
       commands: companyId ? ['/client', companyId, 'driver-line'] : undefined,
       hint: choose,
@@ -179,6 +185,7 @@ function companyShellTranslations() {
           Users: 'کاربران',
           User: 'کاربر',
           user: 'کاربران',
+          'User Management (Direct)': 'مدیریت کاربران (مستقیم)',
           'Departure times': 'زمان‌های حرکت',
           'Support requests': 'درخواست‌های پشتیبانی',
           Dashboard: 'داشبورد',
@@ -270,6 +277,7 @@ export const appRoutes: Route[] = [
       translations: companyShellTranslations,
       links: [
         { path: 'users', label: 'Users' },
+        { path: 'users/management', label: 'User Management (Direct)' },
         { path: 'drivers', label: 'Drivers' },
         { path: 'passengers', label: 'Passengers' },
         { path: 'driver-line', label: 'Driver-line assignments' },

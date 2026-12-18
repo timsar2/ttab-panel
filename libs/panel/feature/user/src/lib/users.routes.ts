@@ -21,10 +21,13 @@ export interface UserFeatureConfig {
 }
 
 export interface UserRow {
-  readonly id: number
+  readonly id: string
   readonly fullName?: string | null
   readonly nationalId?: string | null
   readonly profileImage?: string | null
+  readonly role?: string | null
+  readonly tenantName?: string | null
+  readonly tenantId?: string | null
 }
 
 export interface UserDetail {
@@ -118,6 +121,7 @@ export function userSearch(
     nationalId: string
     pageNumber: number
     pageSize: number
+    role?: string
   },
 ) {
   return http.post<UserSearchResponse>(`${config.apiUrl}/users/search`, query)
@@ -186,4 +190,36 @@ export function userProvinceList(http: HttpClient, config: UserFeatureConfig) {
 
 export function userCityList(http: HttpClient, config: UserFeatureConfig, provinceId: number) {
   return http.post<LocationEnvelope>(`${config.apiUrl}/states/cities`, { provinceId })
+}
+
+export interface AdminResetPasswordPayload {
+  readonly newPassword: string
+  readonly confirmPassword: string
+}
+
+export function userResetPassword(
+  http: HttpClient,
+  config: UserFeatureConfig,
+  id: number,
+  payload: AdminResetPasswordPayload,
+) {
+  return http.post(`${config.apiUrl}/users/${id}/reset-password`, payload)
+}
+
+export interface SearchUsersDirectRequest {
+  readonly companyId?: number
+  readonly fullName?: string
+  readonly nationalId?: string
+  readonly role?: string
+  readonly pageNumber: number
+  readonly pageSize: number
+  readonly excludeBasicDriver?: boolean
+}
+
+export function userSearchDirect(
+  http: HttpClient,
+  config: UserFeatureConfig,
+  query: SearchUsersDirectRequest,
+) {
+  return http.post<UserSearchResponse>(`${config.apiUrl}/users/search-direct`, query)
 }

@@ -150,6 +150,11 @@ export class UsersPage {
       header: this.rtl() ? 'کد ملی' : 'National ID',
       cell: cell => cell.getValue() ?? '-',
     },
+    {
+      accessorKey: 'role',
+      header: this.rtl() ? 'نقش' : 'Role',
+      cell: cell => cell.getValue() ?? '-',
+    },
   ])
   private readonly nameCell =
     viewChild.required<TemplateRef<{ $implicit: { row: { original: UserRow } } }>>('userName')
@@ -201,7 +206,8 @@ export class UsersPage {
       )
       if (request !== this.request) return
       const result = response.result
-      this.rows.set(result.list)
+      const sorted = [...result.list]
+      this.rows.set(sorted)
       this.totalPages.set(result.pagination.totalPages)
       this.hasPreviousPage.set(result.pagination.hasPreviousPage)
       this.hasNextPage.set(result.pagination.hasNextPage)
@@ -242,6 +248,7 @@ export class UsersPage {
     this.pageSize.set(page.pageSize)
     void this.load()
   }
+
   protected open(user: UserRow) {
     void this.router.navigate([user.id], { relativeTo: this.route })
   }

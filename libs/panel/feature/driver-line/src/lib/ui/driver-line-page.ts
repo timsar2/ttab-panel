@@ -9,7 +9,7 @@ import {
 } from '@angular/core'
 import { HttpClient } from '@angular/common/http'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { FormField, form, required, submit } from '@angular/forms/signals'
+import { form, required, submit } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { map, merge } from 'rxjs'
 import { PeopleSearchStore, PersonRow, personId } from '@org/transport-people-data-access'
@@ -81,7 +81,6 @@ const emptyDraft = (): Draft => ({
   selector: 'lib-driver-line-page',
   imports: [
     AutocompleteSearch,
-    FormField,
     HlmButton,
     HlmFieldImports,
     JalaliDatePicker,

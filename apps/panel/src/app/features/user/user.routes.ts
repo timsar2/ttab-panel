@@ -1,14 +1,13 @@
 import { computed, inject } from '@angular/core'
 import { hasAnyRole, requireAnyRole, SessionStore, PreferencesStore } from '@org/platform'
-import { createUserRoutes } from '@org/panel-users'
-import { CompanyContextStore } from '@org/transport-company-data-access'
+import { createUserRoutes, provideUserFeature, UserFeatureConfig } from '@org/panel-users'
+import { CompanyContextStore, CompanySearchStore } from '@org/transport-company-data-access'
 import { panelConfig } from '../../panel.config'
 
 const userManagementRoles = ['Admin', 'Manager'] as const
 
-/** App adapter for company-scoped User routes; backend ownership checks remain required. */
 export function createPanelUserRoutes() {
-  return createUserRoutes({
+  const config: UserFeatureConfig = {
     path: '',
     apiUrl: '/api',
     heading: 'Users',
@@ -24,5 +23,17 @@ export function createPanelUserRoutes() {
     language: () => inject(PreferencesStore).language,
     neshanMapApiKey: panelConfig.neshanMapApiKey,
     neshanServiceApiKey: panelConfig.neshanServiceApiKey,
-  })
+  }
+
+  const base = createUserRoutes(config)
+
+  const managementRoute = {
+    path: 'management',
+    providers: [provideUserFeature(config), CompanySearchStore],
+    canActivate: [requireAnyRole(['Admin'])],
+    data: { breadcrumb: 'User Management' },
+    loadComponent: () => import('@org/panel-users').then(m => m.UserManagementPage),
+  }
+
+  return [managementRoute, ...base]
 }
