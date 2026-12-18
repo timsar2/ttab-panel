@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core'
 import { FormField, form } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
@@ -16,6 +23,9 @@ import {
   createUser,
   userHttp,
   userProfileImagePayload,
+  userProvinceList,
+  userCityList,
+  Choice,
 } from './users.routes'
 
 interface UserDraft {
@@ -88,6 +98,33 @@ const emptyDraft: UserDraft = {
               />
             </div>
           }
+          <div hlmField>
+            <label hlmFieldLabel for="user-province">{{ label('provinceId') }}</label>
+            <select
+              id="user-province"
+              [value]="provinceId() ?? ''"
+              (change)="selectProvince(+$any($event.target).value || 0)"
+            >
+              <option value="">{{ rtl() ? 'انتخاب استان' : 'Select province' }}</option>
+              @for (item of provinces(); track item.id) {
+                <option [value]="item.id">{{ item.name }}</option>
+              }
+            </select>
+          </div>
+          <div hlmField>
+            <label hlmFieldLabel for="user-city">{{ label('cityId') }}</label>
+            <select
+              id="user-city"
+              [value]="editor.cityId().value() ?? ''"
+              (change)="setCityId($any($event.target).value)"
+              [disabled]="provinceId() === null"
+            >
+              <option value="">{{ rtl() ? 'انتخاب شهر' : 'Select city' }}</option>
+              @for (item of cities(); track item.id) {
+                <option [value]="item.id">{{ item.name }}</option>
+              }
+            </select>
+          </div>
           @for (field of numberFields; track field) {
             <div hlmField>
               <label hlmFieldLabel [for]="field">{{ label(field) }}</label>
@@ -177,13 +214,54 @@ export class UserCreatePage {
     'postalCode',
     'address',
   ]
-  protected readonly numberFields: readonly 'cityId'[] = ['cityId']
+  protected readonly numberFields: readonly never[] = []
+  protected readonly provinces = signal<Choice[]>([])
+  protected readonly cities = signal<Choice[]>([])
+  protected readonly provinceId = signal<number | null>(null)
+  protected readonly locationError = signal<string | null>(null)
   protected readonly coordinate = computed(() => {
     const { lat, lng } = this.draft()
     return lat === null || lng === null ? null : { lat, lng }
   })
 
-  protected label(key: keyof UserDraft | 'location') {
+  constructor() {
+    afterNextRender(() => void this.loadProvinces())
+  }
+
+  protected async loadProvinces(): Promise<void> {
+    this.locationError.set(null)
+    try {
+      const response = await firstValueFrom(userProvinceList(this.http, this.config))
+      this.provinces.set([...response.result])
+    } catch {
+      this.locationError.set(
+        this.rtl() ? 'بارگذاری استان‌ها ناموفق بود.' : 'Could not load provinces.',
+      )
+    }
+  }
+
+  protected async selectProvince(id: number): Promise<void> {
+    this.provinceId.set(id > 0 ? id : null)
+    this.editor.cityId().value.set(0)
+    this.cities.set([])
+    this.locationError.set(null)
+    if (!id) return
+    try {
+      const response = await firstValueFrom(userCityList(this.http, this.config, id))
+      this.cities.set([...response.result])
+    } catch {
+      this.locationError.set(
+        this.rtl() ? 'بارگذاری شهرها ناموفق بود.' : 'Could not load cities for this province.',
+      )
+    }
+  }
+
+  protected setCityId(value: string): void {
+    const id = Number(value)
+    this.editor.cityId().value.set(Number.isFinite(id) ? id : 0)
+  }
+
+  protected label(key: keyof UserDraft | 'location' | 'provinceId') {
     const labels = this.rtl()
       ? {
           firstName: 'نام',
@@ -193,6 +271,7 @@ export class UserCreatePage {
           mobileNumber: 'تلفن همراه',
           phoneNumber: 'تلفن ثابت',
           cityId: 'شناسه شهر',
+          provinceId: 'استان',
           address: 'نشانی',
           postalCode: 'کد پستی',
           location: 'موقعیت مکانی',
@@ -207,6 +286,7 @@ export class UserCreatePage {
           mobileNumber: 'Mobile number',
           phoneNumber: 'Phone number',
           cityId: 'City ID',
+          provinceId: 'Province',
           address: 'Address',
           postalCode: 'Postal code',
           location: 'Location',
