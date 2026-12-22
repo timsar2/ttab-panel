@@ -21,7 +21,8 @@ export interface UserFeatureConfig {
 }
 
 export interface UserRow {
-  readonly id: string
+  /** Numeric local id from users/search; identity GUID from users/search-direct. */
+  readonly id: string | number
   readonly fullName?: string | null
   readonly nationalId?: string | null
   readonly profileImage?: string | null
@@ -33,6 +34,7 @@ export interface UserRow {
 export interface UserDetail {
   readonly userId?: string | null
   readonly id: number
+  readonly companyId?: number
   readonly firstName?: string | null
   readonly lastName?: string | null
   readonly email?: string | null
@@ -61,6 +63,16 @@ interface LocationEnvelope {
 export interface Role {
   readonly id: string
   readonly name: string
+}
+
+export interface AssignedRole {
+  readonly roleId: string | null
+  readonly roleName: string | null
+  readonly enabled: boolean
+}
+
+export function userAssignedRoles(http: HttpClient, config: UserFeatureConfig, id: string) {
+  return http.get<readonly AssignedRole[]>(`${config.apiUrl}/users/${id}/roles`)
 }
 
 export interface UserSearchResponse {

@@ -10,6 +10,7 @@ import {
   updateUser,
   userProfileImagePayload,
   userSearch,
+  userAssignedRoles,
 } from './users.routes'
 
 const config: UserFeatureConfig = {
@@ -150,5 +151,25 @@ describe('User feature API adapters', () => {
     expect(request.request.method).toBe('DELETE')
     request.flush({ code: '2000', massage: 'Success' })
     await expect(response).resolves.toEqual({ code: '2000', massage: 'Success' })
+  })
+
+  it('reads the assigned roles of a managed user through the identity roles endpoint', async () => {
+    const http = TestBed.inject(HttpClient)
+    const controller = TestBed.inject(HttpTestingController)
+    const response = firstValueFrom(
+      userAssignedRoles(http, config, '3f2b8f9e-1111-4a2b-9c3d-000000000001'),
+    )
+    const request = controller.expectOne(
+      '/alternate-api/users/3f2b8f9e-1111-4a2b-9c3d-000000000001/roles',
+    )
+    expect(request.request.method).toBe('GET')
+    request.flush([
+      { roleId: 'role-1', roleName: 'Manager', enabled: true },
+      { roleId: 'role-2', roleName: 'Operator', enabled: false },
+    ])
+    await expect(response).resolves.toEqual([
+      { roleId: 'role-1', roleName: 'Manager', enabled: true },
+      { roleId: 'role-2', roleName: 'Operator', enabled: false },
+    ])
   })
 })

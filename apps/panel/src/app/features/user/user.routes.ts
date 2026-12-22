@@ -1,4 +1,5 @@
 import { computed, inject } from '@angular/core'
+import type { Route, Routes } from '@angular/router'
 import { hasAnyRole, requireAnyRole, SessionStore, PreferencesStore } from '@org/platform'
 import { createUserRoutes, provideUserFeature, UserFeatureConfig } from '@org/panel-users'
 import { CompanyContextStore, CompanySearchStore } from '@org/transport-company-data-access'
@@ -6,7 +7,7 @@ import { panelConfig } from '../../panel.config'
 
 const userManagementRoles = ['Admin', 'Manager'] as const
 
-export function createPanelUserRoutes() {
+export function createPanelUserRoutes(): Routes {
   const config: UserFeatureConfig = {
     path: '',
     apiUrl: '/api',
@@ -27,12 +28,23 @@ export function createPanelUserRoutes() {
 
   const base = createUserRoutes(config)
 
-  const managementRoute = {
+  const managementRoute: Route = {
     path: 'management',
     providers: [provideUserFeature(config), CompanySearchStore],
     canActivate: [requireAnyRole(['Admin'])],
     data: { breadcrumb: 'User Management' },
-    loadComponent: () => import('@org/panel-users').then(m => m.UserManagementPage),
+    children: [
+      {
+        path: '',
+        data: { breadcrumb: null },
+        loadComponent: () => import('@org/panel-users').then(m => m.UserManagementPage),
+      },
+      {
+        path: ':id',
+        data: { breadcrumb: null },
+        loadComponent: () => import('@org/panel-users').then(m => m.UserManagementDetailPage),
+      },
+    ],
   }
 
   return [managementRoute, ...base]

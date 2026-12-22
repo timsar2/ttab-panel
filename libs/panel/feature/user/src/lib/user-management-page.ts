@@ -165,7 +165,7 @@ const emptyRows: readonly UserRow[] = []
               {{ rtl() ? 'مستأجر' : 'Tenant' }}
             </button>
           </div>
-          <a hlmBtn class="min-h-11" [routerLink]="['../add']">
+          <a hlmBtn class="min-h-11" [routerLink]="['../../add']">
             {{ rtl() ? 'ثبت کاربر جدید' : 'Register user' }}
           </a>
         </div>
@@ -390,6 +390,6 @@ export class UserManagementPage {
   }
 
   protected open(user: UserRow) {
-    void this.router.navigate(['../', user.id], { relativeTo: this.route })
+    void this.router.navigate(['./', user.id], { relativeTo: this.route })
   }
 }
