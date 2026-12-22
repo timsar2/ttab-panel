@@ -20,6 +20,8 @@ import {
   userProfileImagePayload,
   userHttp,
   userResetPassword,
+  Role,
+  userRoleList,
 } from './users.routes'
 
 interface UserDraft {
@@ -34,6 +36,7 @@ interface UserDraft {
   postalCode: string
   lat: number | null
   lng: number | null
+  roleId: string
 }
 
 const blankDraft: UserDraft = {
@@ -48,6 +51,7 @@ const blankDraft: UserDraft = {
   postalCode: '',
   lat: null,
   lng: null,
+  roleId: '',
 }
 
 const profileImageLabel = { en: 'Profile image', fa: 'تصویر پروفایل' }
@@ -164,6 +168,20 @@ const profileImagePolicy = {
                 />
               </div>
             }
+            <div hlmField>
+              <label hlmFieldLabel for="user-detail-role">{{ label('roleId') }}</label>
+              <select
+                id="user-detail-role"
+                [value]="draft().roleId"
+                (change)="setRoleId($any($event.target).value)"
+                [disabled]="saving() || roles().length === 0"
+              >
+                <option value="">{{ rtl() ? 'انتخاب نقش' : 'Select role' }}</option>
+                @for (role of roles(); track role.id) {
+                  <option [value]="role.id">{{ role.name }}</option>
+                }
+              </select>
+            </div>
             <lib-file-upload
               class="sm:col-span-2"
               id="user-profile-image"
@@ -349,6 +367,7 @@ export class UserDetailPage {
   protected readonly editing = signal(false)
   protected readonly error = signal<string | null>(null)
   protected readonly draft = signal<UserDraft>({ ...blankDraft })
+  protected readonly roles = signal<readonly Role[]>([])
   protected readonly image = signal<UploadSelection>({ kind: 'keep' })
   protected readonly imageTypes = USER_IMAGE_FILE_TYPES
   protected readonly profileImageLabel = profileImageLabel
@@ -397,6 +416,7 @@ export class UserDetailPage {
 
   constructor() {
     void this.load()
+    void this.loadRoles()
   }
 
   protected async load() {
@@ -430,6 +450,7 @@ export class UserDetailPage {
         postalCode: record.postalCode ?? '',
         lat: record.lat,
         lng: record.lng,
+        roleId: '',
       })
     } catch {
       if (request === this.request)
@@ -441,22 +462,30 @@ export class UserDetailPage {
     }
   }
 
+  protected async loadRoles(): Promise<void> {
+    try {
+      const response = await firstValueFrom(userRoleList(this.http, this.config))
+      this.roles.set([...response])
+    } catch {
+      // Roles are optional on the edit view; failure is non-fatal.
+    }
+  }
+
+  protected setRoleId(value: string): void {
+    this.draft.update(draft => ({ ...draft, roleId: value }))
+  }
+
   protected async save(event: Event) {
     event.preventDefault()
     const record = this.user()
     const companyId = this.companyId()
     const draft = this.draft()
     if (!record || companyId === null || this.saving() || this.imagePending()) return
-    if (
-      !draft.mobileNumber.trim() ||
-      !this.validCoordinates(draft.lat, draft.lng) ||
-      !Number.isSafeInteger(draft.cityId) ||
-      draft.cityId < 1
-    ) {
+    if (!draft.mobileNumber.trim() || !this.validCoordinates(draft.lat, draft.lng)) {
       this.error.set(
         this.rtl()
-          ? 'شماره همراه و شهر معتبر الزامی است؛ مختصات باید خالی یا معتبر باشد.'
-          : 'A mobile number and valid city are required; coordinates must be empty or a valid pair.',
+          ? 'شماره همراه الزامی است؛ مختصات باید خالی یا معتبر باشد.'
+          : 'A mobile number is required; coordinates must be empty or a valid pair.',
       )
       return
     }
@@ -468,12 +497,13 @@ export class UserDetailPage {
         updateUser(this.http, this.config, {
           id: record.id,
           companyId,
+          roleId: draft.roleId || undefined,
           mobileNumber: draft.mobileNumber.trim(),
           phoneNumber: draft.phoneNumber.trim() || null,
           firstName: draft.firstName.trim() || null,
           lastName: draft.lastName.trim() || null,
           email: draft.email.trim() || null,
-          cityId: draft.cityId,
+          cityId: Number.isSafeInteger(draft.cityId) && draft.cityId > 0 ? draft.cityId : null,
           nationalId: draft.nationalId.trim() || null,
           address: draft.address.trim(),
           postalCode: draft.postalCode.trim() || null,
@@ -576,6 +606,7 @@ export class UserDetailPage {
       postalCode: record.postalCode ?? '',
       lat: record.lat,
       lng: record.lng,
+      roleId: this.draft().roleId,
     })
     this.editing.set(false)
     this.image.set({ kind: 'keep' })
@@ -593,6 +624,7 @@ export class UserDetailPage {
           cityId: 'شناسه شهر',
           address: 'نشانی',
           postalCode: 'کد پستی',
+          roleId: 'نقش',
           lat: 'عرض جغرافیایی',
           lng: 'طول جغرافیایی',
         }
@@ -606,6 +638,7 @@ export class UserDetailPage {
           cityId: 'City ID',
           address: 'Address',
           postalCode: 'Postal code',
+          roleId: 'Role',
           lat: 'Latitude',
           lng: 'Longitude',
         }

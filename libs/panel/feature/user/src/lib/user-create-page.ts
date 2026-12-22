@@ -26,6 +26,8 @@ import {
   userProvinceList,
   userCityList,
   Choice,
+  Role,
+  userRoleList,
 } from './users.routes'
 
 interface UserDraft {
@@ -40,6 +42,7 @@ interface UserDraft {
   postalCode: string
   lat: number | null
   lng: number | null
+  roleId: string
 }
 
 const emptyDraft: UserDraft = {
@@ -54,6 +57,7 @@ const emptyDraft: UserDraft = {
   postalCode: '',
   lat: null,
   lng: null,
+  roleId: '',
 }
 
 @Component({
@@ -122,6 +126,20 @@ const emptyDraft: UserDraft = {
               <option value="">{{ rtl() ? 'انتخاب شهر' : 'Select city' }}</option>
               @for (item of cities(); track item.id) {
                 <option [value]="item.id">{{ item.name }}</option>
+              }
+            </select>
+          </div>
+          <div hlmField>
+            <label hlmFieldLabel for="user-role">{{ label('roleId') }}</label>
+            <select
+              id="user-role"
+              [value]="draft().roleId"
+              (change)="setRoleId($any($event.target).value)"
+              [disabled]="saving() || !canManage() || roles().length === 0"
+            >
+              <option value="">{{ rtl() ? 'انتخاب نقش' : 'Select role' }}</option>
+              @for (role of roles(); track role.id) {
+                <option [value]="role.id">{{ role.name }}</option>
               }
             </select>
           </div>
@@ -217,15 +235,20 @@ export class UserCreatePage {
   protected readonly numberFields: readonly never[] = []
   protected readonly provinces = signal<Choice[]>([])
   protected readonly cities = signal<Choice[]>([])
+  protected readonly roles = signal<readonly Role[]>([])
   protected readonly provinceId = signal<number | null>(null)
   protected readonly locationError = signal<string | null>(null)
+  protected readonly roleError = signal<string | null>(null)
   protected readonly coordinate = computed(() => {
     const { lat, lng } = this.draft()
     return lat === null || lng === null ? null : { lat, lng }
   })
 
   constructor() {
-    afterNextRender(() => void this.loadProvinces())
+    afterNextRender(() => {
+      void this.loadProvinces()
+      void this.loadRoles()
+    })
   }
 
   protected async loadProvinces(): Promise<void> {
@@ -261,6 +284,20 @@ export class UserCreatePage {
     this.editor.cityId().value.set(Number.isFinite(id) ? id : 0)
   }
 
+  protected async loadRoles(): Promise<void> {
+    this.roleError.set(null)
+    try {
+      const response = await firstValueFrom(userRoleList(this.http, this.config))
+      this.roles.set([...response])
+    } catch {
+      this.roleError.set(this.rtl() ? 'بارگذاری نقش‌ها ناموفق بود.' : 'Could not load roles.')
+    }
+  }
+
+  protected setRoleId(value: string): void {
+    this.draft.update(draft => ({ ...draft, roleId: value }))
+  }
+
   protected label(key: keyof UserDraft | 'location' | 'provinceId') {
     const labels = this.rtl()
       ? {
@@ -274,6 +311,7 @@ export class UserCreatePage {
           provinceId: 'استان',
           address: 'نشانی',
           postalCode: 'کد پستی',
+          roleId: 'نقش',
           location: 'موقعیت مکانی',
           lat: 'عرض جغرافیایی',
           lng: 'طول جغرافیایی',
@@ -289,6 +327,7 @@ export class UserCreatePage {
           provinceId: 'Province',
           address: 'Address',
           postalCode: 'Postal code',
+          roleId: 'Role',
           location: 'Location',
           lat: 'Latitude',
           lng: 'Longitude',
@@ -305,16 +344,11 @@ export class UserCreatePage {
     const companyId = this.companyId()
     const draft = this.draft()
     if (!this.canManage() || companyId === null || this.saving()) return
-    if (
-      !draft.mobileNumber.trim() ||
-      !Number.isSafeInteger(draft.cityId) ||
-      draft.cityId < 1 ||
-      !this.validCoordinates(draft.lat, draft.lng)
-    ) {
+    if (!draft.mobileNumber.trim() || !this.validCoordinates(draft.lat, draft.lng)) {
       this.error.set(
         this.rtl()
-          ? 'شماره همراه و شهر معتبر الزامی است؛ مختصات باید خالی یا معتبر باشد.'
-          : 'A mobile number and valid city are required; coordinates must be empty or a valid pair.',
+          ? 'شماره همراه الزامی است؛ مختصات باید خالی یا معتبر باشد.'
+          : 'A mobile number is required; coordinates must be empty or a valid pair.',
       )
       return
     }
@@ -324,12 +358,13 @@ export class UserCreatePage {
       const profileImage = userProfileImagePayload(this.image())
       const payload: SetUserPayload = {
         companyId,
+        roleId: draft.roleId || undefined,
         mobileNumber: draft.mobileNumber.trim(),
         phoneNumber: draft.phoneNumber.trim() || null,
         firstName: draft.firstName.trim() || null,
         lastName: draft.lastName.trim() || null,
         email: draft.email.trim() || null,
-        cityId: draft.cityId,
+        cityId: Number.isSafeInteger(draft.cityId) && draft.cityId > 0 ? draft.cityId : null,
         nationalId: draft.nationalId.trim() || null,
         address: draft.address.trim(),
         postalCode: draft.postalCode.trim() || null,
@@ -338,7 +373,9 @@ export class UserCreatePage {
         ...(profileImage ? { profileImage } : {}),
       }
       const response = await firstValueFrom(createUser(this.http, this.config, payload))
-      await this.router.navigate(['..', response.result.id], { relativeTo: this.route })
+      await this.router.navigate(['..', response.result.userId ?? String(response.result.id)], {
+        relativeTo: this.route,
+      })
     } catch {
       this.error.set(
         this.rtl()

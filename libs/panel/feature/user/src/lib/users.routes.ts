@@ -31,6 +31,7 @@ export interface UserRow {
 }
 
 export interface UserDetail {
+  readonly userId?: string | null
   readonly id: number
   readonly firstName?: string | null
   readonly lastName?: string | null
@@ -55,6 +56,11 @@ export interface Choice {
 
 interface LocationEnvelope {
   readonly result: readonly Choice[]
+}
+
+export interface Role {
+  readonly id: string
+  readonly name: string
 }
 
 export interface UserSearchResponse {
@@ -134,12 +140,13 @@ export function userDetail(http: HttpClient, config: UserFeatureConfig, id: stri
 export interface SetUserPayload {
   readonly id?: number
   readonly companyId: number
+  readonly roleId?: string
   readonly mobileNumber: string
   readonly phoneNumber: string | null
   readonly firstName: string | null
   readonly lastName: string | null
   readonly email: string | null
-  readonly cityId: number
+  readonly cityId: number | null
   readonly nationalId: string | null
   readonly address: string
   readonly postalCode: string | null
@@ -190,6 +197,10 @@ export function userProvinceList(http: HttpClient, config: UserFeatureConfig) {
 
 export function userCityList(http: HttpClient, config: UserFeatureConfig, provinceId: number) {
   return http.post<LocationEnvelope>(`${config.apiUrl}/states/cities`, { provinceId })
+}
+
+export function userRoleList(http: HttpClient, config: UserFeatureConfig) {
+  return http.get<readonly Role[]>(`${config.apiUrl}/roles`)
 }
 
 export interface AdminResetPasswordPayload {
