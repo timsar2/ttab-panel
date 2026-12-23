@@ -11,6 +11,13 @@ export interface PassengerOption {
   readonly name: string
 }
 
+export interface UserListRow {
+  readonly id: number
+  readonly fullName: string
+  readonly nationalId: string
+  readonly role: string
+}
+
 export interface PassengerAssignment {
   readonly passengerIds: readonly number[]
   readonly shiftId: number

@@ -43,6 +43,7 @@ export const config = {
     'libs/shared/auth/data-access/src': ['scope:shared', 'type:data'],
     'libs/shared/auth/data-access/src/<module>': ['scope:shared', 'type:data'],
     'libs/shared/auth/feature/src': ['scope:shared', 'type:feature'],
+    'libs/shared/http/core/src': ['scope:shared', 'type:data'],
 
     'libs/shared/layout/src': ['scope:shared', 'type:ui'],
     'libs/shared/ui/<component>/src': ['scope:shared', 'type:ui'],

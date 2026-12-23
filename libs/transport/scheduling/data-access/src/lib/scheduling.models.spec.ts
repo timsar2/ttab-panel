@@ -58,4 +58,26 @@ describe('legacy Shift API response decoders', () => {
     expect(() => decodeShiftListItem({ id: 7, name: 'Invalid' })).toThrow()
     expect(() => decodeShiftGroup({ id: 3 })).toThrow()
   })
+
+  it('keeps nullable shift time references empty instead of failing the whole detail response', () => {
+    expect(
+      decodeShiftDetail({
+        id: 7,
+        shiftGroupName: 'خط تولید',
+        name: 'ثابت خط تولید',
+        shiftGroupId: 3,
+        entranceShiftTimeId: null,
+        returnShiftTimeId: 0,
+        orderNo: 1,
+      }),
+    ).toEqual({
+      id: 7,
+      shiftGroupName: 'خط تولید',
+      name: 'ثابت خط تولید',
+      shiftGroupId: 3,
+      entranceShiftTimeId: undefined,
+      returnShiftTimeId: undefined,
+      orderNo: 1,
+    })
+  })
 })

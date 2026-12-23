@@ -65,7 +65,10 @@ function parseQuery(params: URLSearchParams): SupportSearch {
       <h1 class="text-2xl font-semibold">{{ t('title') }}</h1>
       <p class="text-muted-foreground mt-2">{{ t('description') }}</p>
     </header>
-    <form class="mb-6 grid gap-4 rounded-xl border p-4 md:grid-cols-4" (submit)="apply($event)">
+    <form
+      class="mb-6 grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4"
+      (submit)="apply($event)"
+    >
       <label class="grid gap-2 text-sm">
         {{ t('type') }}
         <select
@@ -91,7 +94,7 @@ function parseQuery(params: URLSearchParams): SupportSearch {
           <option value="false">{{ t('unansweredOnly') }}</option>
         </select>
       </label>
-      <label class="grid gap-2 text-sm md:col-span-2">
+      <label class="grid gap-2 text-sm sm:col-span-2">
         {{ t('requester') }}
         <input
           class="bg-background min-h-11 rounded-md border px-3"
@@ -101,7 +104,7 @@ function parseQuery(params: URLSearchParams): SupportSearch {
           (input)="queryText.set($any($event.target).value)"
         />
       </label>
-      <button hlmBtn class="min-h-11 md:col-span-4 md:justify-self-end" type="submit">
+      <button hlmBtn class="min-h-11 sm:col-span-2 lg:col-span-4 lg:justify-self-end" type="submit">
         {{ t('apply') }}
       </button>
     </form>

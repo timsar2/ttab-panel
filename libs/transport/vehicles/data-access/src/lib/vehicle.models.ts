@@ -90,7 +90,7 @@ export interface CarTypeDraft {
   readonly model: string
 }
 
-export const CAR_MAX_BODY_BYTES = 1024 * 1024
+export const CAR_MAX_BODY_BYTES = 4 * 1024 * 1024
 
 function nullableText(value: unknown, field: string): string | null {
   if (value === null || typeof value === 'string') return value
@@ -209,7 +209,9 @@ export function vehicleWrite(id: VehicleId | null, draft: VehicleDraft): Vehicle
           ? 'image/png'
           : image.extension === '.webp'
             ? 'image/webp'
-            : ''
+            : image.extension === '.avif'
+              ? 'image/avif'
+              : ''
     images[field] = {
       name: image.name,
       ...transportImageUpload({ mime, extension: image.extension, dataUrl: image.data }),
@@ -229,7 +231,7 @@ export function vehicleWrite(id: VehicleId | null, draft: VehicleDraft): Vehicle
     throw new TransportError(
       'validation',
       0,
-      'The combined vehicle image payload exceeds the 1 MiB limit.',
+      'The combined vehicle image payload exceeds the 4 MiB limit.',
     )
   return body
 }

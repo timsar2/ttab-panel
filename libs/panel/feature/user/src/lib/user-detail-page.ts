@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormField, form } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { ConfirmDialog, FileUploadControl, SignalInput, UploadSelection } from '@org/ui-forms'
+import {
+  ConfirmDialog,
+  FileUploadControl,
+  LocationFields,
+  SignalInput,
+  UploadSelection,
+} from '@org/ui-forms'
 import { SessionStore } from '@org/platform'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
@@ -71,6 +77,7 @@ const profileImagePolicy = {
     FileUploadControl,
     HlmButton,
     HlmFieldImports,
+    LocationFields,
     RouterLink,
   ],
   host: { class: 'block min-w-0 p-4 md:p-8' },
@@ -156,18 +163,20 @@ const profileImagePolicy = {
                 />
               </div>
             }
-            @for (field of numberFields; track field) {
-              <div hlmField>
-                <label hlmFieldLabel [for]="field">{{ label(field) }}</label>
-                <input
-                  libSignalInput
-                  class="min-h-11"
-                  [id]="field"
-                  type="number"
-                  [formField]="editor[field]"
-                />
-              </div>
-            }
+            <lib-location-fields
+              class="sm:col-span-2"
+              idPrefix="user-detail"
+              [apiUrl]="config.apiUrl"
+              [language]="language()"
+              [provinceName]="record.provinceName ?? null"
+              [cityId]="draft().cityId"
+              [coordinate]="coordinate()"
+              [disabled]="saving()"
+              [mapApiKey]="config.neshanMapApiKey ?? null"
+              [mapServiceApiKey]="config.neshanServiceApiKey ?? null"
+              (cityIdChange)="setCityId($event)"
+              (coordinateChange)="setCoordinate($event)"
+            />
             <div hlmField>
               <label hlmFieldLabel for="user-detail-role">{{ label('roleId') }}</label>
               <select
@@ -392,8 +401,11 @@ export class UserDetailPage {
     'postalCode',
     'address',
   ]
-  protected readonly numberFields: readonly ('cityId' | 'lat' | 'lng')[] = ['cityId', 'lat', 'lng']
   protected readonly rtl = computed(() => this.language() === 'fa')
+  protected readonly coordinate = computed(() => {
+    const { lat, lng } = this.draft()
+    return lat === null || lng === null ? null : { lat, lng }
+  })
   protected readonly title = computed(() => {
     const record = this.user()
     return record
@@ -473,6 +485,14 @@ export class UserDetailPage {
 
   protected setRoleId(value: string): void {
     this.draft.update(draft => ({ ...draft, roleId: value }))
+  }
+
+  protected setCityId(value: number | null): void {
+    this.draft.update(draft => ({ ...draft, cityId: value ?? 0 }))
+  }
+
+  protected setCoordinate(location: { readonly lat: number; readonly lng: number }): void {
+    this.draft.update(draft => ({ ...draft, lat: location.lat, lng: location.lng }))
   }
 
   protected async save(event: Event) {

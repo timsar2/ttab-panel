@@ -200,24 +200,24 @@ export class VehiclesApi {
     )
   }
 
+  /** The vehicle-type lookup is a raw list endpoint, not an enveloped one. */
   types(): Observable<readonly CarType[]> {
     return this.run('list-types', undefined, () =>
       this.http.request(
         'GET',
         this.config.endpoints.types,
-        value =>
-          unwrapTransport(value, result => {
-            if (!Array.isArray(result))
-              throw new TransportError('contract', 0, 'The server returned invalid car types.')
-            const types = result.map(decodeCarType)
-            if (new Set(types.map(type => type.id)).size !== types.length)
-              throw new TransportError(
-                'contract',
-                0,
-                'The server returned duplicate car-type identifiers.',
-              )
-            return types
-          }),
+        value => {
+          if (!Array.isArray(value))
+            throw new TransportError('contract', 0, 'The server returned invalid car types.')
+          const types = value.map(decodeCarType)
+          if (new Set(types.map(type => type.id)).size !== types.length)
+            throw new TransportError(
+              'contract',
+              0,
+              'The server returned duplicate car-type identifiers.',
+            )
+          return types
+        },
         undefined,
         { apiUrl: this.config.apiUrl },
       ),
@@ -239,6 +239,7 @@ export class VehiclesApi {
     })
   }
 
+  /** The vehicle-type write returns a raw `{ id }` payload, not an enveloped one. */
   createType(draft: CarTypeDraft): Observable<void> {
     return defer(() => {
       const body = carTypeWrite(draft)
@@ -246,7 +247,11 @@ export class VehiclesApi {
         this.http.request(
           'POST',
           this.config.endpoints.types,
-          value => unwrapTransport(value, () => undefined),
+          value => {
+            const row = transportRecord(value)
+            transportInteger(row['id'], 1)
+            return undefined
+          },
           body,
           { apiUrl: this.config.apiUrl },
         ),

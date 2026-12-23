@@ -22,6 +22,7 @@ import {
 
 export type DepartureTimeDetailStatus =
   'idle' | 'loading' | 'ready' | 'missing' | 'denied' | 'error'
+export type DepartureTimeDeleteOutcome = 'none' | 'confirmed' | 'failed' | 'unconfirmed'
 
 /** Provide per consuming route/workflow, never globally. No editable drafts or cross-page selection. */
 export const DepartureTimesStore = signalStore(
@@ -40,6 +41,10 @@ export const DepartureTimesStore = signalStore(
     _detailError: null as TransportError | null,
     _saved: null as DepartureTimeDto | null,
     _saveOutcome: 'none' as 'none' | 'confirmed' | 'unconfirmed',
+    _deleting: false,
+    _deleteError: null as TransportError | null,
+    _deleteOutcome: 'none' as DepartureTimeDeleteOutcome,
+    _deletedId: null as DepartureTimeId | null,
   }),
   withProps(() => ({ _api: inject(DepartureTimesApi), _session: inject(SessionStore) })),
   withComputed(store => {
@@ -71,11 +76,18 @@ export const DepartureTimesStore = signalStore(
       detailError: computed(() => (scoped() ? store._detailError() : null)),
       saved: computed(() => (scoped() ? store._saved() : null)),
       saveOutcome: computed(() => (scoped() ? store._saveOutcome() : 'none')),
+      deleting: computed(() => scoped() && store._deleting()),
+      deleteError: computed(() => (scoped() ? store._deleteError() : null)),
+      deleteOutcome: computed(() =>
+        scoped() ? store._deleteOutcome() : ('none' as DepartureTimeDeleteOutcome),
+      ),
+      deletedId: computed(() => (scoped() ? store._deletedId() : null)),
     }
   }),
   withMethods(store => {
     let read: Subscription | undefined
     let write: Subscription | undefined
+    let mutation: Subscription | undefined
     let detailRead: Subscription | undefined
     let epoch = 0
     let readEpoch = 0
@@ -97,6 +109,7 @@ export const DepartureTimesStore = signalStore(
       readEpoch++
       read?.unsubscribe()
       write?.unsubscribe()
+      mutation?.unsubscribe()
       clearDetail()
       lastCompany = store._api.companyId()
       patchState(store, {
@@ -110,6 +123,10 @@ export const DepartureTimesStore = signalStore(
         _saveError: null,
         _saved: null,
         _saveOutcome: 'none',
+        _deleting: false,
+        _deleteError: null,
+        _deleteOutcome: 'none',
+        _deletedId: null,
       })
     }
     const scope = () => {
@@ -241,6 +258,50 @@ export const DepartureTimesStore = signalStore(
           },
           complete: () => {
             if (matches()) patchState(store, { _saving: false })
+          },
+        })
+        return true
+      },
+      /** Removes one record. A rejected or unconfirmed deletion never removes it locally. */
+      remove(id: DepartureTimeId): boolean {
+        const matches = scope()
+        if (store._deleting()) return false
+        patchState(store, {
+          _deleting: true,
+          _deleteError: null,
+          _deleteOutcome: 'none',
+          _deletedId: null,
+        })
+        mutation = store._api.delete(id).subscribe({
+          next: () => {
+            if (!matches()) return
+            // Only this scoped list is invalidated; no global cache and no guessed schedule recomputation.
+            readEpoch++
+            read?.unsubscribe()
+            if (store._detailId() === id) clearDetail()
+            patchState(store, {
+              _deleting: false,
+              _deleteOutcome: 'confirmed',
+              _deletedId: id,
+            })
+          },
+          error: error => {
+            if (!matches()) {
+              clear()
+              return
+            }
+            const normalized = normalizeTransportError(error)
+            patchState(store, {
+              _deleting: false,
+              _deleteError: normalized,
+              _deleteOutcome:
+                normalized.kind === 'network' || normalized.status >= 500
+                  ? 'unconfirmed'
+                  : 'failed',
+            })
+          },
+          complete: () => {
+            if (matches()) patchState(store, { _deleting: false })
           },
         })
         return true

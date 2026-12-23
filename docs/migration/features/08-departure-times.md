@@ -4,7 +4,7 @@
 
 ## Status And Scope
 
-Status: PARTIAL DATA AND PANEL UI (2026-11-14); source-backed data and configurable lazy list/detail/create/edit pages are fixture-verified. Panel list/detail and company-matched update UI are enabled through the same-origin BFF, but live backend role/company authorization remains unverified. Deletion and live acceptance remain pending.
+Status: PARTIAL DATA AND PANEL UI (2026-12-22); source-backed data and configurable lazy list/detail/create/edit/delete pages are fixture-verified. Panel list/detail, company-matched create/update and delete UI are enabled through the same-origin BFF, but live backend role/company authorization remains unverified. Live acceptance remains pending.
 LEGACY/CONTRACT: S12 exposes company, name, and `shiftTime` for named travel clock slots.
 ShiftTime is not a work Shift and is not the Route's first-station `departureTime`.
 TASK: migrate company-scoped maintenance and reusable lookups, not calendar generation or dispatch.
@@ -178,3 +178,50 @@ All commands ran from `front` using Bun, with no production requests or writes.
   10/11/12/14/15/17/18 retain remaining deletion, policy, full accessibility and
   acceptance scope. Main M08 remains unchecked. No production requests or writes
   were made.
+
+## Panel CRUD Completion (2026-12-22)
+
+- The controller contract in `transport-backend/src/Host/Controllers/Company/Shifts/ShiftTimesController.cs:8-57`
+  was re-read: `GET {id}`, `POST` collection, `POST set-shift-time` and `DELETE {id}`
+  all exist, and `DELETE` returns the affected-row count (`Success(res)` only when
+  `res > 0`, otherwise `Fail(res, ...)`).
+- `DeleteShiftGroupAsync(DelShiftTimeRequest request)` takes a complex request, so
+  `[ApiController]` infers a body binding for it; the target id is therefore sent in
+  the request body (`{ "id": <id> }`) in addition to the `{id}` route segment. The
+  route id alone is not read by the current controller shape.
+- `src/lib/departure-time.models.ts` decodes the affected-row count; a
+  non-positive count is a business failure, not a deletion.
+- `src/lib/departure-times-api.ts` adds the `delete` access action and
+  `DepartureTimesApi.delete(id)`. It reuses the existing scope/session cancellation
+  and never retries a mutation.
+- `src/lib/departure-times.store.ts` adds `remove(id)` with `deleting`,
+  `deleteError`, `deleteOutcome` (`none | confirmed | failed | unconfirmed`) and
+  `deletedId`. A confirmed deletion invalidates only this store's scoped list and
+  clears a matching detail; a rejected or unconfirmed deletion keeps the record.
+- The list page exposes View/Edit/Delete per row and the detail page exposes a
+  destructive Delete action, both behind the shared `ConfirmDialog`; a confirmed
+  deletion reloads the scoped list and the detail view returns to the list. Copy is
+  bilingual (`en`/`fa`). The editor remains free of destructive actions.
+- The panel adapter now enables `create` and `delete` for the authenticated
+  company context. Backend role authorization (`Admin/Manager/Operator`) is still
+  enforced server-side only; the frontend predicate is not access proof.
+- Verification on 2026-12-22: `bun nx run-many -t test lint typecheck -p
+transport-departure-times-data-access,panel-departure-times` passes (96 data tests,
+  14 feature tests, lint and typecheck clean); `bun nx build panel` succeeds with
+  the delete copy only in a lazy chunk. The panel app's own pre-existing
+  `app.routes.spec.ts` navigation-group failure and
+  `features/user/user.routes.ts` module-boundary lint error are unrelated to this
+  slice.
+- Browser acceptance: `apps/panel-e2e/src/departure-times.spec.ts` now runs in
+  Chromium (1 passed). The spec had to be repaired first: the app keeps bearer
+  tokens in memory, so every full navigation returns to the login form and must be
+  re-authenticated through the `returnUrl` flow; the landing route is `/companies`
+  (not the stale `/workspace`), the panel shell renders Persian copy by default, and
+  the company-search call must be mocked or the dev backend's connection refusal
+  surfaces as a console error. The browser now asserts the per-row Delete action,
+  the confirmation dialog, `DELETE /api/v1/shiftTimes/3` with the body `{ "id": 3 }`,
+  the list reload after the deletion and the create link. Firefox/WebKit could not
+  run here because those browsers are not installed in this environment.
+- Open: reference-conflict semantics for lines/shifts that still point at a deleted
+  slot are surfaced as the backend's own error envelope; no deletion policy,
+  cascade, retention rule or client-side reference map was invented.

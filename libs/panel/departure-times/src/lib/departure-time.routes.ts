@@ -16,6 +16,7 @@ export interface DepartureTimeFeatureConfig extends DepartureTimesDataConfig {
   readonly canManage: () => Signal<boolean>
   readonly canCreate?: () => Signal<boolean>
   readonly canUpdate?: () => Signal<boolean>
+  readonly canDelete?: () => Signal<boolean>
 }
 
 export const DEPARTURE_TIME_FEATURE = new InjectionToken<DepartureTimeFeatureConfig>(
@@ -24,6 +25,7 @@ export const DEPARTURE_TIME_FEATURE = new InjectionToken<DepartureTimeFeatureCon
 export const DEPARTURE_TIME_MANAGE = new InjectionToken<Signal<boolean>>('DEPARTURE_TIME_MANAGE')
 export const DEPARTURE_TIME_CREATE = new InjectionToken<Signal<boolean>>('DEPARTURE_TIME_CREATE')
 export const DEPARTURE_TIME_UPDATE = new InjectionToken<Signal<boolean>>('DEPARTURE_TIME_UPDATE')
+export const DEPARTURE_TIME_DELETE = new InjectionToken<Signal<boolean>>('DEPARTURE_TIME_DELETE')
 export const DEPARTURE_TIME_LANGUAGE = new InjectionToken<Signal<DepartureTimeLanguage>>(
   'DEPARTURE_TIME_LANGUAGE',
 )
@@ -35,6 +37,7 @@ export function provideDepartureTimeFeature(config: DepartureTimeFeatureConfig) 
     { provide: DEPARTURE_TIME_MANAGE, useFactory: config.canManage },
     { provide: DEPARTURE_TIME_CREATE, useFactory: config.canCreate ?? config.canManage },
     { provide: DEPARTURE_TIME_UPDATE, useFactory: config.canUpdate ?? config.canManage },
+    { provide: DEPARTURE_TIME_DELETE, useFactory: config.canDelete ?? config.canManage },
     { provide: DEPARTURE_TIME_LANGUAGE, useFactory: config.language },
   ])
 }

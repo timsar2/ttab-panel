@@ -10,5 +10,10 @@ export {
   unwrapTransport,
 } from './lib/transport-adapters'
 export type { TransportPage } from './lib/transport-adapters'
-export { TRANSPORT_IMAGE_FILE_TYPES, transportImageUpload } from './lib/transport-image'
+export {
+  TRANSPORT_AVIF_FILE_TYPE,
+  TRANSPORT_IMAGE_FILE_TYPES,
+  TRANSPORT_UPLOAD_FILE_TYPES,
+  transportImageUpload,
+} from './lib/transport-image'
 export type { TransportImageUpload } from './lib/transport-image'

@@ -169,7 +169,7 @@ const blankPrice: PriceFormModel = {
             </section>
           } @else {
             <form
-              class="bg-card grid max-w-3xl gap-5 rounded-xl border p-5 shadow-sm"
+              class="bg-card grid max-w-3xl gap-5 rounded-xl border p-5 shadow-sm sm:grid-cols-2"
               (submit)="save($event)"
             >
               <div hlmField>
@@ -213,7 +213,7 @@ const blankPrice: PriceFormModel = {
                 </p>
               </div>
               @if (canManage()) {
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 sm:col-span-2">
                   <button
                     hlmBtn
                     class="min-h-11"
@@ -242,10 +242,10 @@ const blankPrice: PriceFormModel = {
           }
         } @else {
           <form
-            class="bg-card grid max-w-3xl gap-5 rounded-xl border p-5 shadow-sm"
+            class="bg-card grid max-w-3xl gap-5 rounded-xl border p-5 shadow-sm sm:grid-cols-2"
             (submit)="savePrice($event)"
           >
-            <h2 class="text-lg font-semibold">{{ text('priceStep') }}</h2>
+            <h2 class="text-lg font-semibold sm:col-span-2">{{ text('priceStep') }}</h2>
             @for (item of priceFields; track item.name) {
               <div hlmField>
                 <label hlmFieldLabel [for]="item.name">{{ text(item.label) }}</label>
@@ -268,9 +268,9 @@ const blankPrice: PriceFormModel = {
               </div>
             }
             @if (priceError()) {
-              <p role="alert" class="text-destructive">{{ priceError() }}</p>
+              <p role="alert" class="text-destructive sm:col-span-2">{{ priceError() }}</p>
             }
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-2 sm:col-span-2">
               <button
                 hlmBtn
                 variant="outline"

@@ -24,6 +24,10 @@ async function expectDriverEdit(page: Page) {
   await expect(
     page.getByRole('button', { name: 'بستن ویرایش اطلاعات شخص', exact: true }),
   ).toBeVisible()
+  await expect(page.locator('#selected-person-province')).toBeVisible()
+  await expect(page.locator('#selected-person-city')).toBeEnabled()
+  await expect(page.locator('#selected-person-city')).toHaveValue('1')
+  await expect(page.locator('#selected-person-location')).toBeVisible()
   const editText = await page.locator('body').innerText()
   expect(editText).toContain('شخص ثبت‌شده')
   expect(editText).toContain('اطلاعات راننده')
@@ -140,6 +144,15 @@ test('driver list, detail and editor load under authorized company management', 
       },
     })
   })
+  await page.route('**/api/states**', route =>
+    route.fulfill({
+      json: {
+        code: '2000',
+        massage: null,
+        result: [{ id: 1, name: 'Tehran' }],
+      },
+    }),
+  )
   await page.route('**/api/v1/companys/2', route =>
     route.fulfill({
       json: {
@@ -169,7 +182,7 @@ test('driver list, detail and editor load under authorized company management', 
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
   await page.goto('/client/2/drivers')
   await expect(page.getByRole('region', { name: 'رانندگان' })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Sam Driver', exact: true })).toBeVisible()
@@ -298,7 +311,7 @@ test('company operators can search only their claimed company and cannot open dr
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
   await page.goto('/client/1/drivers')
   await expect(page.getByRole('cell', { name: 'Sam Driver', exact: true })).toBeVisible()
   expect(searches).toEqual([

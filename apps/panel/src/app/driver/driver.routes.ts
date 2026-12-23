@@ -5,6 +5,7 @@ import { CompanyContextStore } from '@org/transport-company-data-access'
 import { peopleCompanyId } from '@org/transport-people-data-access'
 import { of } from 'rxjs'
 import { PreferencesStore } from '@org/platform'
+import { panelConfig } from '../panel.config'
 import { DriverPage } from './driver.page'
 
 function canManageDrivers(roles: readonly string[] | undefined): boolean {
@@ -78,6 +79,8 @@ export function createPanelDriverRoutes() {
       },
     },
     deniedMessage: driverTextPair('accessManageDenied'),
+    neshanMapApiKey: panelConfig.neshanMapApiKey,
+    neshanServiceApiKey: panelConfig.neshanServiceApiKey,
   })
   return routes.map(route => ({ ...route, component: DriverPage }))
 }

@@ -13,13 +13,20 @@ export const TRANSPORT_IMAGE_FILE_TYPES = [
   { mime: 'image/webp', extensions: ['.webp'] },
 ] as const
 
+export const TRANSPORT_AVIF_FILE_TYPE = { mime: 'image/avif', extensions: ['.avif'] } as const
+
+export const TRANSPORT_UPLOAD_FILE_TYPES = [
+  ...TRANSPORT_IMAGE_FILE_TYPES,
+  TRANSPORT_AVIF_FILE_TYPE,
+] as const
+
 export function transportImageUpload(file: {
   mime: string
   extension: string
   dataUrl: string
 }): TransportImageUpload {
   const extension = file.extension.toLowerCase()
-  const type = TRANSPORT_IMAGE_FILE_TYPES.find(type =>
+  const type = TRANSPORT_UPLOAD_FILE_TYPES.find(type =>
     type.extensions.some(value => value === extension),
   )
   const prefix = `data:${file.mime};base64,`

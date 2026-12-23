@@ -247,7 +247,7 @@ describe('departure-time reusable routes', () => {
     harness.detectChanges()
   })
 
-  it('does not offer destructive operations, and prevents duplicate creation after an unconfirmed save', async () => {
+  it('keeps destructive operations out of the editor and prevents duplicate creation after an unconfirmed save', async () => {
     const { harness, http } = await setup('slots', '/api', '/new')
     input(harness, 'departure-name', 'Unconfirmed')
     input(harness, 'departure-time', '08:00')
@@ -264,10 +264,90 @@ describe('departure-time reusable routes', () => {
     expect(root(harness).textContent).not.toContain('Delete')
   })
 
+  it('deletes a list row after confirmation and refreshes the bounded list', async () => {
+    const { harness, http } = await setup()
+    http.expectOne('/api/times').flush(envelope([detail()]))
+    harness.detectChanges()
+    const trigger = root(harness).querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete departure time: Morning"]',
+    )
+    if (!trigger) throw new Error('Delete action did not render')
+    trigger.click()
+    harness.detectChanges()
+    await vi.waitFor(() => expect(document.querySelector('[role=alertdialog]')).not.toBeNull())
+    const confirm = document.querySelector<HTMLButtonElement>('button[hlmAlertDialogAction]')
+    if (!confirm) throw new Error('Delete confirmation did not render')
+    confirm.click()
+    TestBed.tick()
+    const request = http.expectOne('/api/times/3')
+    expect(request.request.method).toBe('DELETE')
+    expect(request.request.body).toEqual({ id: 3 })
+    request.flush(envelope(1))
+    TestBed.tick()
+    harness.detectChanges()
+    expect(root(harness).textContent).toContain('Departure time deleted.')
+    http.expectOne('/api/times').flush(envelope([]))
+    harness.detectChanges()
+    expect(root(harness).textContent).toContain('No departure times found.')
+  })
+
+  it('deletes a record from the detail view and returns to the list', async () => {
+    const { harness, http } = await setup('slots', '/api', '/3')
+    http.expectOne('/api/times/3').flush(envelope(detail()))
+    harness.detectChanges()
+    const trigger = Array.from(root(harness).querySelectorAll('button')).find(
+      button => button.textContent?.trim() === 'Delete',
+    )
+    if (!trigger) throw new Error('Delete action did not render')
+    trigger.click()
+    harness.detectChanges()
+    await vi.waitFor(() => expect(document.querySelector('[role=alertdialog]')).not.toBeNull())
+    const confirm = document.querySelector<HTMLButtonElement>('button[hlmAlertDialogAction]')
+    if (!confirm) throw new Error('Delete confirmation did not render')
+    confirm.click()
+    TestBed.tick()
+    const request = http.expectOne('/api/times/3')
+    expect(request.request.method).toBe('DELETE')
+    expect(request.request.body).toEqual({ id: 3 })
+    request.flush(envelope(1))
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/slots'))
+    TestBed.tick()
+    http.expectOne('/api/times').flush(envelope([]))
+    harness.detectChanges()
+  })
+
+  it('keeps the record and reports a rejected deletion', async () => {
+    const { harness, http } = await setup()
+    http.expectOne('/api/times').flush(envelope([detail()]))
+    harness.detectChanges()
+    const trigger = root(harness).querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete departure time: Morning"]',
+    )
+    if (!trigger) throw new Error('Delete action did not render')
+    trigger.click()
+    harness.detectChanges()
+    await vi.waitFor(() => expect(document.querySelector('[role=alertdialog]')).not.toBeNull())
+    const confirm = document.querySelector<HTMLButtonElement>('button[hlmAlertDialogAction]')
+    if (!confirm) throw new Error('Delete confirmation did not render')
+    confirm.click()
+    TestBed.tick()
+    http
+      .expectOne('/api/times/3')
+      .flush(
+        { code: '400', massage: 'Rejected', result: 0 },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    TestBed.tick()
+    harness.detectChanges()
+    expect(root(harness).textContent).toContain('Unable to delete the departure time.')
+    expect(root(harness).textContent).toContain('Morning')
+  })
+
   it('fails closed for unapproved list/editor permissions without transport requests', async () => {
     const { harness, http } = await setup('slots', '/api', '', false, false)
     expect(root(harness).textContent).toContain('You do not have access')
     expect(root(harness).textContent).not.toContain('Create departure time')
+    expect(root(harness).textContent).not.toContain('Delete')
     await harness.navigateByUrl('/slots/3/edit')
     TestBed.tick()
     harness.detectChanges()

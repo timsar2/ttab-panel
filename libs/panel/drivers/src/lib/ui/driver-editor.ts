@@ -32,13 +32,7 @@ import {
 import { HlmAlertImports } from '@spartan-ng/helm/alert'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
-import {
-  DRIVER_FEATURE,
-  DRIVER_LANGUAGE,
-  DRIVER_MANAGE,
-  DRIVER_REGISTER,
-  DRIVER_PERSON_CITIES,
-} from '../driver.routes'
+import { DRIVER_FEATURE, DRIVER_LANGUAGE, DRIVER_MANAGE, DRIVER_REGISTER } from '../driver.routes'
 import { DriverPersonEditorStore } from '../person-editor.store'
 import {
   DRIVER_TEXT,
@@ -186,7 +180,6 @@ export function driverReplacement(selection: UploadSelection): TransportImageUpl
                 {{ text('registerPerson') }}
               </h2>
               <lib-driver-person-form
-                [cities]="cities()"
                 [allowed]="canRegister() && canWrite()"
                 [busy]="busy() || personStore.unconfirmed()"
                 (submitted)="savePerson($event)"
@@ -282,7 +275,6 @@ export function driverReplacement(selection: UploadSelection): TransportImageUpl
             <div class="mt-5" [hidden]="!editPerson()">
               <lib-driver-person-form
                 idPrefix="selected-person"
-                [cities]="cities()"
                 [original]="person"
                 [allowed]="canWrite()"
                 [busy]="busy() || personStore.unconfirmed()"
@@ -406,7 +398,6 @@ export class DriverEditor {
   private readonly session = inject(SessionStore)
   private readonly manage = inject(DRIVER_MANAGE)
   protected readonly canRegister = inject(DRIVER_REGISTER)
-  protected readonly cities = inject(DRIVER_PERSON_CITIES)
   private readonly router = inject(Router)
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,

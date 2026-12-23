@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute } from '@angular/router'
 import { TransportHttp, transportRecord, unwrapTransport } from '@org/transport-http'
@@ -9,9 +17,15 @@ import {
   PassengerAssignment,
   PassengerOption,
   PassengerRow,
+  UserListRow,
   passengerSearchPayload,
 } from '../passengers.models'
-import { PASSENGER_COMPANY, PASSENGER_FEATURE, PASSENGER_LANGUAGE } from '../passengers.routes'
+import {
+  PASSENGER_CAN_VIEW_USERS,
+  PASSENGER_COMPANY,
+  PASSENGER_FEATURE,
+  PASSENGER_LANGUAGE,
+} from '../passengers.routes'
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -51,6 +65,26 @@ function decodeOption(value: unknown): PassengerOption {
   return { id: row['id'], name: row['name'] }
 }
 
+function decodeUser(value: unknown): UserListRow {
+  const row = record(value)
+  const raw = row['id']
+  const id =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && /^\d+$/.test(raw)
+        ? Number(raw)
+        : null
+  if (id === null) throw new Error('Invalid user row.')
+  return {
+    id,
+    fullName: typeof row['fullName'] === 'string' ? row['fullName'] : '',
+    nationalId: typeof row['nationalId'] === 'string' ? row['nationalId'] : '',
+    role: typeof row['role'] === 'string' ? row['role'] : '',
+  }
+}
+
+type ListRow = PassengerRow | UserListRow
+
 const copy = {
   fa: {
     title: 'مسافران',
@@ -64,8 +98,17 @@ const copy = {
     register: 'ثبت',
     loading: 'در حال بارگذاری...',
     empty: 'مسافری یافت نشد',
+    emptyUsers: 'کاربری یافت نشد',
     retry: 'بارگذاری مجدد',
     select: 'انتخاب',
+    allPassengers: 'همه مسافران',
+    allUsers: 'همه کاربران',
+    filterGroup: 'فیلتر فهرست',
+    userName: 'نام',
+    nationalId: 'کد ملی',
+    role: 'نقش',
+    selectAllPassengers: 'انتخاب همه مسافران',
+    selectAllUsers: 'انتخاب همه کاربران',
   },
   en: {
     title: 'Passengers',
@@ -79,16 +122,34 @@ const copy = {
     register: 'Register',
     loading: 'Loading...',
     empty: 'No passengers found',
+    emptyUsers: 'No users found',
     retry: 'Retry',
     select: 'Select',
+    allPassengers: 'All Passengers',
+    allUsers: 'All Users',
+    filterGroup: 'List filter',
+    userName: 'Name',
+    nationalId: 'National ID',
+    role: 'Role',
+    selectAllPassengers: 'Select all passengers',
+    selectAllUsers: 'Select all users',
   },
 } as const
-const searchCopy = {
+const passengerSearchCopy = {
   label: { en: 'Passenger name', fa: 'نام مسافر' },
+  placeholder: { en: 'Passenger name', fa: 'نام مسافر' },
   clear: { en: 'Clear', fa: 'پاک کردن' },
   loading: { en: 'Loading...', fa: 'در حال بارگذاری...' },
   minimum: { en: 'Enter at least two characters', fa: 'حداقل دو حرف وارد کنید' },
   empty: { en: 'No passengers found', fa: 'مسافری یافت نشد' },
+} satisfies Record<string, BilingualText>
+const userSearchCopy = {
+  label: { en: 'Search users', fa: 'جستجوی کاربر' },
+  placeholder: { en: 'Name or national ID', fa: 'نام یا کد ملی' },
+  clear: { en: 'Clear', fa: 'پاک کردن' },
+  loading: { en: 'Loading...', fa: 'در حال بارگذاری...' },
+  minimum: { en: 'Enter at least two characters', fa: 'حداقل دو حرف وارد کنید' },
+  empty: { en: 'No users found', fa: 'کاربری یافت نشد' },
 } satisfies Record<string, BilingualText>
 
 @Component({
@@ -98,19 +159,43 @@ const searchCopy = {
   host: { class: 'block min-w-0 p-4 md:p-8' },
   template: `
     <h1 class="mb-6 text-2xl font-semibold">{{ text().title }}</h1>
+    @if (canViewUsers()) {
+      <div class="mb-5 flex flex-wrap gap-2" role="group" [attr.aria-label]="text().filterGroup">
+        <button
+          hlmBtn
+          type="button"
+          class="min-h-11"
+          [variant]="view() === 'passengers' ? 'default' : 'outline'"
+          [attr.aria-pressed]="view() === 'passengers'"
+          (click)="setView('passengers')"
+        >
+          {{ text().allPassengers }}
+        </button>
+        <button
+          hlmBtn
+          type="button"
+          class="min-h-11"
+          [variant]="view() === 'users' ? 'default' : 'outline'"
+          [attr.aria-pressed]="view() === 'users'"
+          (click)="setView('users')"
+        >
+          {{ text().allUsers }}
+        </button>
+      </div>
+    }
     <section
       class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"
       aria-label="{{ text().title }}"
     >
       <lib-autocomplete-search
-        id="passenger-name"
+        [id]="view() === 'users' ? 'user-search' : 'passenger-name'"
         [language]="language()"
-        [label]="searchCopy.label"
-        [placeholder]="searchCopy.label"
-        [clearLabel]="searchCopy.clear"
-        [loadingLabel]="searchCopy.loading"
-        [minimumQueryLabel]="searchCopy.minimum"
-        [emptyLabel]="searchCopy.empty"
+        [label]="searchCopy().label"
+        [placeholder]="searchCopy().placeholder"
+        [clearLabel]="searchCopy().clear"
+        [loadingLabel]="searchCopy().loading"
+        [minimumQueryLabel]="searchCopy().minimum"
+        [emptyLabel]="searchCopy().empty"
         [query]="query()"
         [options]="suggestions()"
         [loading]="loading()"
@@ -120,15 +205,15 @@ const searchCopy = {
         (queryRequested)="search($event)"
         (optionSelected)="selectSuggestion($event)"
       />
-      <label class="grid gap-1 text-sm">
-        {{ text().date }}
+      <div class="grid gap-1 text-sm">
+        <label for="passenger-assignment-date">{{ text().date }}</label>
         <lib-jalali-date-picker
           inputId="passenger-assignment-date"
           [language]="language()"
           [value]="fromDate"
           (valueChange)="fromDate = $event ?? ''"
         />
-      </label>
+      </div>
       <label class="grid gap-1 text-sm"
         >{{ text().direction
         }}<select
@@ -181,50 +266,85 @@ const searchCopy = {
     @if (error()) {
       <div role="alert" class="border-destructive mb-4 rounded border p-3">
         {{ error() }}
-        <button type="button" class="underline" (click)="loadPassengers()">
+        <button type="button" class="underline" (click)="retry()">
           {{ text().retry }}
         </button>
       </div>
     }
-    @if (loading() && !rows().length) {
+    @if (loading() && !activeRows().length) {
       <p role="status">{{ text().loading }}</p>
     }
-    @if (!loading() && !rows().length && !error()) {
-      <p>{{ text().empty }}</p>
+    @if (!loading() && !activeRows().length && !error()) {
+      <p>{{ view() === 'users' ? text().emptyUsers : text().empty }}</p>
     }
-    @if (rows().length) {
+    @if (activeRows().length) {
       <div class="overflow-x-auto rounded-md border">
         <table class="w-full table-fixed text-start text-sm">
-          <thead>
-            <tr class="border-b">
-              <th class="w-12 p-3 text-center align-middle">
-                <input
-                  type="checkbox"
-                  aria-label="Select all passengers"
-                  [checked]="allSelected()"
-                  (change)="selectAll($event)"
-                />
-              </th>
-              <th class="p-3 text-start align-middle">{{ text().name }}</th>
-              <th class="p-3 text-start align-middle">{{ text().mobileNumber }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track row.id) {
-              <tr class="border-b last:border-0">
-                <td class="p-3 text-center align-middle">
+          @if (view() === 'users') {
+            <thead>
+              <tr class="border-b">
+                <th class="w-12 p-3 text-center align-middle">
                   <input
                     type="checkbox"
-                    [attr.aria-label]="row.fullName"
-                    [checked]="selected().has(row.id)"
-                    (change)="toggle(row.id, $event)"
+                    [attr.aria-label]="text().selectAllUsers"
+                    [checked]="allSelected()"
+                    (change)="selectAll($event)"
                   />
-                </td>
-                <td class="p-3 text-start align-middle">{{ row.fullName }}</td>
-                <td class="p-3 text-start align-middle">{{ row.mobileNumber }}</td>
+                </th>
+                <th class="p-3 text-start align-middle">{{ text().userName }}</th>
+                <th class="p-3 text-start align-middle">{{ text().nationalId }}</th>
+                <th class="p-3 text-start align-middle">{{ text().role }}</th>
               </tr>
-            }
-          </tbody>
+            </thead>
+            <tbody>
+              @for (row of userRows(); track row.id) {
+                <tr class="border-b last:border-0">
+                  <td class="p-3 text-center align-middle">
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="row.fullName"
+                      [checked]="selected().has(row.id)"
+                      (change)="toggle(row.id, $event)"
+                    />
+                  </td>
+                  <td class="p-3 text-start align-middle">{{ row.fullName }}</td>
+                  <td class="p-3 text-start align-middle">{{ row.nationalId }}</td>
+                  <td class="p-3 text-start align-middle">{{ row.role }}</td>
+                </tr>
+              }
+            </tbody>
+          } @else {
+            <thead>
+              <tr class="border-b">
+                <th class="w-12 p-3 text-center align-middle">
+                  <input
+                    type="checkbox"
+                    [attr.aria-label]="text().selectAllPassengers"
+                    [checked]="allSelected()"
+                    (change)="selectAll($event)"
+                  />
+                </th>
+                <th class="p-3 text-start align-middle">{{ text().name }}</th>
+                <th class="p-3 text-start align-middle">{{ text().mobileNumber }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.id) {
+                <tr class="border-b last:border-0">
+                  <td class="p-3 text-center align-middle">
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="row.fullName"
+                      [checked]="selected().has(row.id)"
+                      (change)="toggle(row.id, $event)"
+                    />
+                  </td>
+                  <td class="p-3 text-start align-middle">{{ row.fullName }}</td>
+                  <td class="p-3 text-start align-middle">{{ row.mobileNumber }}</td>
+                </tr>
+              }
+            </tbody>
+          }
         </table>
       </div>
     }
@@ -246,11 +366,19 @@ export class PassengerPage {
   protected readonly config = inject(PASSENGER_FEATURE)
   private readonly companyId = inject(PASSENGER_COMPANY)
   protected readonly language = inject(PASSENGER_LANGUAGE)
+  protected readonly canViewUsers = inject(PASSENGER_CAN_VIEW_USERS)
   private readonly route = inject(ActivatedRoute)
   protected readonly http = inject(TransportHttp)
   protected readonly text = computed(() => copy[this.language()])
-  protected readonly searchCopy = searchCopy
+  protected readonly view = signal<'passengers' | 'users'>('passengers')
+  protected readonly searchCopy = computed(() =>
+    this.view() === 'users' ? userSearchCopy : passengerSearchCopy,
+  )
   protected readonly rows = signal<readonly PassengerRow[]>([])
+  protected readonly userRows = signal<readonly UserListRow[]>([])
+  protected readonly activeRows = computed<readonly ListRow[]>(() =>
+    this.view() === 'users' ? this.userRows() : this.rows(),
+  )
   protected readonly directions = signal<readonly PassengerOption[]>([])
   protected readonly shifts = signal<readonly PassengerOption[]>([])
   protected readonly stations = signal<readonly PassengerOption[]>([])
@@ -262,26 +390,35 @@ export class PassengerPage {
   protected readonly saving = signal(false)
   protected readonly error = signal('')
   protected readonly notice = signal('')
-  protected readonly suggestions = computed(() =>
-    this.rows().filter(row =>
-      row.fullName.toLocaleLowerCase().includes(this.query().toLocaleLowerCase()),
-    ),
-  )
-  protected readonly allSelected = computed(
-    () => this.rows().length > 0 && this.rows().every(row => this.selected().has(row.id)),
-  )
+  protected readonly suggestions = computed<readonly ListRow[]>(() => {
+    const raw = this.query().trim()
+    const query = raw.toLocaleLowerCase()
+    if (this.view() === 'users') {
+      const digitsOnly = /^\d+$/.test(raw)
+      return this.userRows().filter(row =>
+        digitsOnly
+          ? row.nationalId.includes(raw)
+          : row.fullName.toLocaleLowerCase().includes(query),
+      )
+    }
+    return this.rows().filter(row => row.fullName.toLocaleLowerCase().includes(query))
+  })
+  protected readonly allSelected = computed(() => {
+    const active = this.activeRows()
+    return active.length > 0 && active.every(row => this.selected().has(row.id))
+  })
   protected shiftId: number | null = null
   protected stationId: number | null = null
   protected lineId: number | null = null
   protected fromDate = new Date().toISOString().slice(0, 10)
   private readonly assignedOnly = this.route.snapshot.data['assignmentMode'] !== 'add'
   private searchRequest = 0
-  protected readonly optionId = (row: PassengerRow) => String(row.id)
-  protected readonly optionLabel = (row: PassengerRow): BilingualText => ({
+  protected readonly optionId = (row: ListRow) => String(row.id)
+  protected readonly optionLabel = (row: ListRow): BilingualText => ({
     en: row.fullName,
     fa: row.fullName,
   })
-  protected readonly optionDescription = (row: PassengerRow): BilingualText | null =>
+  protected readonly optionDescription = (row: ListRow): BilingualText | null =>
     row.nationalId ? { en: row.nationalId, fa: row.nationalId } : null
 
   constructor() {
@@ -289,6 +426,7 @@ export class PassengerPage {
       const companyId = this.companyId()
       const subscriptions = new Subscription()
       this.rows.set([])
+      this.userRows.set([])
       this.selected.set(new Set())
       this.directions.set([])
       this.shifts.set([])
@@ -323,7 +461,8 @@ export class PassengerPage {
               },
             }),
         )
-        this.loadPassengers('')
+        if (untracked(() => this.view()) === 'users') this.loadUsers('')
+        else this.loadPassengers('')
       }
       onCleanup(() => {
         subscriptions.unsubscribe()
@@ -333,13 +472,30 @@ export class PassengerPage {
     })
   }
 
+  protected setView(view: 'passengers' | 'users') {
+    if (this.view() === view) return
+    this.view.set(view)
+    this.query.set('')
+    this.selected.set(new Set())
+    this.error.set('')
+    this.notice.set('')
+    this.rows.set([])
+    this.userRows.set([])
+    this.loadList('')
+  }
   protected search(query: string) {
     this.query.set(query)
-    this.loadPassengers(query)
+    this.loadList(query)
   }
-  protected selectSuggestion(row: PassengerRow) {
-    this.query.set(row.fullName)
-    this.loadPassengers(row.fullName)
+  protected selectSuggestion(row: ListRow) {
+    this.search(row.fullName)
+  }
+  protected retry() {
+    this.loadList(this.query())
+  }
+  private loadList(query: string) {
+    if (this.view() === 'users') this.loadUsers(query)
+    else this.loadPassengers(query)
   }
   protected toggle(id: number, event: Event) {
     const selected = new Set(this.selected())
@@ -349,7 +505,40 @@ export class PassengerPage {
   }
   protected selectAll(event: Event) {
     const checked = (event.target as HTMLInputElement).checked
-    this.selected.set(checked ? new Set(this.rows().map(row => row.id)) : new Set())
+    this.selected.set(checked ? new Set(this.activeRows().map(row => row.id)) : new Set())
+  }
+  private loadUsers(query: string) {
+    const companyId = this.companyId()
+    if (companyId === null) return
+    const request = ++this.searchRequest
+    this.loading.set(true)
+    this.error.set('')
+    const trimmed = query.trim()
+    const digitsOnly = /^\d+$/.test(trimmed)
+    this.http
+      .request('POST', this.config.endpoints.users, value => list(value, decodeUser), {
+        companyId,
+        fullName: digitsOnly ? '' : trimmed,
+        nationalId: digitsOnly ? trimmed : '',
+        pageNumber: 1,
+        pageSize: 100,
+      })
+      .pipe(
+        finalize(() => {
+          if (request === this.searchRequest) this.loading.set(false)
+        }),
+      )
+      .subscribe({
+        next: userRows => {
+          if (request === this.searchRequest && companyId === this.companyId()) {
+            this.userRows.set(userRows)
+            this.selected.set(new Set())
+          }
+        },
+        error: error => {
+          if (request === this.searchRequest && companyId === this.companyId()) this.fail(error)
+        },
+      })
   }
   protected loadPassengers(fullName = this.query()) {
     const companyId = this.companyId()
@@ -440,7 +629,7 @@ export class PassengerPage {
             this.language() === 'fa' ? 'ثبت با موفقیت انجام شد.' : 'Registration completed.',
           )
           this.selected.set(new Set())
-          this.loadPassengers()
+          this.loadList(this.query())
         },
         error: error => this.fail(error),
       })

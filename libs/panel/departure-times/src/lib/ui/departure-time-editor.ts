@@ -112,7 +112,7 @@ import { departureTimeText, DepartureTimeTextKey } from '../departure-time-text'
       }
       <form
         novalidate
-        class="grid max-w-2xl gap-5"
+        class="grid max-w-2xl gap-5 sm:grid-cols-2"
         (submit)="save($event)"
         [attr.aria-busy]="store.saving()"
       >
@@ -152,7 +152,7 @@ import { departureTimeText, DepartureTimeTextKey } from '../departure-time-text'
         </div>
         <button
           hlmBtn
-          class="min-h-11 justify-self-start"
+          class="min-h-11 justify-self-start sm:col-span-2"
           type="submit"
           [disabled]="store.saving() || store.saveOutcome() === 'unconfirmed'"
         >

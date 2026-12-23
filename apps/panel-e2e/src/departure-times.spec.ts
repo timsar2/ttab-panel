@@ -1,5 +1,19 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { credentials, mockAuthentication } from './support/auth-fixture'
+
+async function signIn(page: Page) {
+  await page.locator('#username').fill(credentials.username)
+  await page.locator('#password').fill(credentials.password)
+  await page.locator('button[type=submit]').click()
+}
+
+/** Bearer tokens stay in memory, so a full navigation returns to the login form first. */
+async function openProtected(page: Page, path: string, expected?: RegExp) {
+  await page.goto(path)
+  await page.locator('#username').waitFor({ state: 'visible', timeout: 20000 })
+  await signIn(page)
+  await page.waitForURL(expected ?? new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+}
 
 test('departure-time company routes preserve the permission gate and truthful bounded-list controls', async ({
   page,
@@ -16,10 +30,31 @@ test('departure-time company routes preserve the permission gate and truthful bo
       errors.push(message.text())
   })
   await mockAuthentication(page)
+  await page.route('**/api/v1/companys/search', route =>
+    route.fulfill({
+      json: {
+        code: '2000',
+        massage: null,
+        result: {
+          list: [],
+          pagination: {
+            currentPage: 1,
+            totalPages: 0,
+            totalCount: 0,
+            pageSize: 10,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        },
+      },
+    }),
+  )
   let requests = 0
   const listBodies: unknown[] = []
   const detailUrls: string[] = []
   const saveBodies: unknown[] = []
+  const deleteBodies: unknown[] = []
+  const deleteUrls: string[] = []
   await page.route('**/api/v1/shiftTimes**', route => {
     requests++
     const url = new URL(route.request().url())
@@ -36,6 +71,13 @@ test('departure-time company routes preserve the permission gate and truthful bo
             id: 3,
           },
         },
+      })
+    }
+    if (route.request().method() === 'DELETE') {
+      deleteUrls.push(url.pathname)
+      deleteBodies.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: { code: '2000', massage: 'Success', result: 1 },
       })
     }
     if (url.pathname.endsWith('/set-shift-time')) {
@@ -84,25 +126,19 @@ test('departure-time company routes preserve the permission gate and truthful bo
     }),
   )
   await page.goto('/login')
-  await page.locator('#username').fill(credentials.username)
-  await page.locator('#password').fill(credentials.password)
-  await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
-  await page.goto('/client/2/shift-time')
+  await signIn(page)
+  await expect(page).toHaveURL(/\/companies$/)
+  await openProtected(page, '/client/2/shift-time')
   await expect(page).toHaveURL(/\/client\/2\/shift-time$/)
-  await expect(page.getByRole('heading', { name: 'Departure times', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /حرکت/ })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Morning service' })).toBeVisible()
   await expect.poll(() => requests).toBe(1)
   expect(listBodies[0]).toEqual({ companyId: 2, name: null })
-  await expect(
-    page.getByText('This list is not guaranteed to be complete.', { exact: false }),
-  ).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Table pages', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Create departure time', exact: true })).toHaveCount(
-    0,
-  )
-  await page.getByRole('searchbox', { name: 'Departure-time name', exact: true }).fill('Morning')
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByText('سرور حداکثر', { exact: false })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: /صفحه‌های جدول/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'ایجاد زمان حرکت', exact: true })).toHaveCount(1)
+  await page.getByRole('searchbox', { name: 'نام زمان حرکت', exact: true }).fill('Morning')
+  await page.getByRole('button', { name: 'جستجو', exact: true }).click()
   await expect(page).toHaveURL(/name=Morning/)
   await expect.poll(() => requests).toBe(2)
   expect(listBodies[1]).toEqual({ companyId: 2, name: 'Morning' })
@@ -111,29 +147,36 @@ test('departure-time company routes preserve the permission gate and truthful bo
     await page.setViewportSize({ width: 375, height: 812 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     expect(
-      (await page.getByRole('button', { name: 'Search', exact: true }).boundingBox())?.height,
+      (await page.getByRole('button', { name: 'جستجو', exact: true }).boundingBox())?.height,
     ).toBeGreaterThanOrEqual(44)
   }
   const reload = await page.reload()
   if (!reload) throw new Error('Reload returned no document')
   expect(await reload.text()).not.toContain('Private departure company')
-  await expect(page.getByRole('heading', { name: 'Departure times', exact: true })).toBeVisible()
+  await page.locator('#username').waitFor({ state: 'visible', timeout: 20000 })
+  await signIn(page)
+  await expect(page).toHaveURL(/\/client\/2\/shift-time/)
+  await expect(page.getByRole('heading', { level: 1, name: /حرکت/ })).toBeVisible()
   await expect.poll(() => requests).toBe(3)
+  await page.getByRole('button', { name: 'حذف زمان حرکت: Morning service', exact: true }).click()
+  await page.getByRole('button', { name: 'حذف زمان حرکت', exact: true }).click()
+  await expect(page.getByText('زمان حرکت حذف شد.', { exact: true })).toBeVisible()
+  expect(deleteUrls).toEqual(['/api/v1/shiftTimes/3'])
+  expect(deleteBodies).toEqual([{ id: 3 }])
+  await expect.poll(() => requests).toBe(5)
   for (const path of ['new', '3/edit']) {
-    await page.goto('/client/2/departure-times/' + path)
-    await expect(page.getByRole('alert')).toContainText(
-      'You do not have access to edit departure times',
-    )
+    await openProtected(page, '/client/2/departure-times/' + path)
+    await expect(page.getByRole('alert')).toContainText(/مجوز ویرایش/)
     await expect(page.locator('lib-departure-time-editor form')).toHaveCount(0)
   }
-  await page.goto('/client/2/shift-time/detail/3')
+  await openProtected(page, '/client/2/shift-time/detail/3', /\/client\/2\/shift-time\/3\/edit$/)
   await expect(page).toHaveURL(/\/client\/2\/shift-time\/3\/edit$/)
   await expect(page.locator('#departure-name')).toHaveValue('سرویس بعد ازظهر')
   await expect(page.locator('#departure-time')).toHaveValue('16:30:00')
   expect(new URL(detailUrls[0]).pathname).toBe('/api/v1/shiftTimes/3')
   await page.locator('#departure-name').fill('Edited afternoon service')
-  await page.getByRole('button', { name: 'Save departure time', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Departure time saved.')
+  await page.getByRole('button', { name: 'ذخیره زمان حرکت', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('زمان حرکت ذخیره شد.')
   expect(saveBodies).toEqual([
     {
       id: 3,
@@ -146,6 +189,6 @@ test('departure-time company routes preserve the permission gate and truthful bo
   await expect(page).toHaveURL(/\/login$/)
   await page.goto('/client/2/departure-times/3/edit')
   await expect(page).toHaveURL(/\/login/)
-  expect(requests).toBe(5)
+  expect(requests).toBe(7)
   expect(errors).toEqual([])
 })

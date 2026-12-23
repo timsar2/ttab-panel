@@ -9,8 +9,7 @@ import {
 import { FormField, form } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { FileUploadControl, SignalInput, UploadSelection } from '@org/ui-forms'
-import { LocationPickerComponent } from '@org/shared-maps'
+import { FileUploadControl, LocationFields, SignalInput, UploadSelection } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
 import {
@@ -23,11 +22,8 @@ import {
   createUser,
   userHttp,
   userProfileImagePayload,
-  userProvinceList,
-  userCityList,
-  Choice,
-  Role,
   userRoleList,
+  Role,
 } from './users.routes'
 
 interface UserDraft {
@@ -69,7 +65,7 @@ const emptyDraft: UserDraft = {
     FileUploadControl,
     HlmButton,
     HlmFieldImports,
-    LocationPickerComponent,
+    LocationFields,
     RouterLink,
   ],
   host: { class: 'block min-w-0 p-4 md:p-8' },
@@ -102,33 +98,19 @@ const emptyDraft: UserDraft = {
               />
             </div>
           }
-          <div hlmField>
-            <label hlmFieldLabel for="user-province">{{ label('provinceId') }}</label>
-            <select
-              id="user-province"
-              [value]="provinceId() ?? ''"
-              (change)="selectProvince(+$any($event.target).value || 0)"
-            >
-              <option value="">{{ rtl() ? 'انتخاب استان' : 'Select province' }}</option>
-              @for (item of provinces(); track item.id) {
-                <option [value]="item.id">{{ item.name }}</option>
-              }
-            </select>
-          </div>
-          <div hlmField>
-            <label hlmFieldLabel for="user-city">{{ label('cityId') }}</label>
-            <select
-              id="user-city"
-              [value]="editor.cityId().value()"
-              (change)="setCityId($any($event.target).value)"
-              [disabled]="provinceId() === null"
-            >
-              <option value="">{{ rtl() ? 'انتخاب شهر' : 'Select city' }}</option>
-              @for (item of cities(); track item.id) {
-                <option [value]="item.id">{{ item.name }}</option>
-              }
-            </select>
-          </div>
+          <lib-location-fields
+            class="sm:col-span-2"
+            idPrefix="user"
+            [apiUrl]="config.apiUrl"
+            [language]="language()"
+            [cityId]="draft().cityId"
+            [coordinate]="coordinate()"
+            [disabled]="saving() || !canManage()"
+            [mapApiKey]="config.neshanMapApiKey ?? null"
+            [mapServiceApiKey]="config.neshanServiceApiKey ?? null"
+            (cityIdChange)="setCityId($event)"
+            (coordinateChange)="setCoordinate($event)"
+          />
           <div hlmField>
             <label hlmFieldLabel for="user-role">{{ label('roleId') }}</label>
             <select
@@ -155,18 +137,6 @@ const emptyDraft: UserDraft = {
               />
             </div>
           }
-          <div hlmField class="sm:col-span-2">
-            <label hlmFieldLabel for="user-location">{{ label('location') }}</label>
-            <lib-location-picker
-              inputId="user-location"
-              [apiKey]="config.neshanMapApiKey ?? null"
-              [serviceApiKey]="config.neshanServiceApiKey ?? null"
-              [language]="language()"
-              [location]="coordinate()"
-              [disabled]="saving() || !canManage()"
-              (locationChange)="setCoordinate($event)"
-            />
-          </div>
           <lib-file-upload
             class="sm:col-span-2"
             id="user-profile-image"
@@ -233,11 +203,7 @@ export class UserCreatePage {
     'address',
   ]
   protected readonly numberFields: readonly never[] = []
-  protected readonly provinces = signal<Choice[]>([])
-  protected readonly cities = signal<Choice[]>([])
   protected readonly roles = signal<readonly Role[]>([])
-  protected readonly provinceId = signal<number | null>(null)
-  protected readonly locationError = signal<string | null>(null)
   protected readonly roleError = signal<string | null>(null)
   protected readonly coordinate = computed(() => {
     const { lat, lng } = this.draft()
@@ -246,42 +212,8 @@ export class UserCreatePage {
 
   constructor() {
     afterNextRender(() => {
-      void this.loadProvinces()
       void this.loadRoles()
     })
-  }
-
-  protected async loadProvinces(): Promise<void> {
-    this.locationError.set(null)
-    try {
-      const response = await firstValueFrom(userProvinceList(this.http, this.config))
-      this.provinces.set([...response.result])
-    } catch {
-      this.locationError.set(
-        this.rtl() ? 'بارگذاری استان‌ها ناموفق بود.' : 'Could not load provinces.',
-      )
-    }
-  }
-
-  protected async selectProvince(id: number): Promise<void> {
-    this.provinceId.set(id > 0 ? id : null)
-    this.editor.cityId().value.set(0)
-    this.cities.set([])
-    this.locationError.set(null)
-    if (!id) return
-    try {
-      const response = await firstValueFrom(userCityList(this.http, this.config, id))
-      this.cities.set([...response.result])
-    } catch {
-      this.locationError.set(
-        this.rtl() ? 'بارگذاری شهرها ناموفق بود.' : 'Could not load cities for this province.',
-      )
-    }
-  }
-
-  protected setCityId(value: string): void {
-    const id = Number(value)
-    this.editor.cityId().value.set(Number.isFinite(id) ? id : 0)
   }
 
   protected async loadRoles(): Promise<void> {
@@ -333,6 +265,10 @@ export class UserCreatePage {
           lng: 'Longitude',
         }
     return labels[key]
+  }
+
+  protected setCityId(value: number | null): void {
+    this.draft.update(draft => ({ ...draft, cityId: value ?? 0 }))
   }
 
   protected setCoordinate(location: { readonly lat: number; readonly lng: number }) {

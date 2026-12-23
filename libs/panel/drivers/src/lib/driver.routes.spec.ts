@@ -98,7 +98,9 @@ describe('reusable driver routes', () => {
   })
 
   afterEach(() => {
-    TestBed.inject(HttpTestingController).verify()
+    const http = TestBed.inject(HttpTestingController)
+    http.match('/fleet/states').forEach(request => request.flush(envelope([])))
+    http.verify()
     TestBed.resetTestingModule()
   })
   async function setup(initial = '', allowed = true, manage = true, register = false) {

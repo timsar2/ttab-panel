@@ -255,11 +255,10 @@ describe('DepartureTimesApi and route-scoped lookup workflow', () => {
     expect(store.error()).toBeNull()
     expect(store.saveOutcome()).toBe('none')
   })
-  it('rejects invalid drafts without HTTP and never exposes a deletion policy', async () => {
+  it('rejects invalid drafts without HTTP', async () => {
     await expect(firstValueFrom(api.create({ name: '', shiftTime: '' }))).rejects.toMatchObject({
       kind: 'validation',
     })
-    expect(api).not.toHaveProperty('delete')
     http.expectNone(() => true)
   })
 
@@ -272,6 +271,92 @@ describe('DepartureTimesApi and route-scoped lookup workflow', () => {
       await failure
     },
   )
+
+  it('deletes through the body-bound id, reports the affected rows and never retries', async () => {
+    const result = firstValueFrom(api.delete(departureTimeId(7)))
+    const request = http.expectOne(`${collection}/7`)
+    expect(request.request.method).toBe('DELETE')
+    expect(request.request.body).toEqual({ id: 7 })
+    expect(access).toHaveBeenCalledWith({ action: 'delete', companyId: 2, id: 7 })
+    request.flush(envelope(1))
+    expect(await result).toBe(1)
+    http.expectNone(() => true)
+  })
+
+  it('fails closed for an unapproved deletion without any request', async () => {
+    access.mockReturnValue(of(false))
+    await expect(firstValueFrom(api.delete(departureTimeId(7)))).rejects.toMatchObject({
+      code: DEPARTURE_TIME_ACCESS_DENIED,
+    })
+    http.expectNone(() => true)
+  })
+
+  it('rejects a deletion the server did not confirm', async () => {
+    const result = firstValueFrom(api.delete(departureTimeId(7)))
+    const failure = expect(result).rejects.toMatchObject({ kind: 'business' })
+    http.expectOne(`${collection}/7`).flush(envelope(0))
+    await failure
+    http.expectNone(() => true)
+  })
+
+  it('confirms a deletion, invalidates the scoped list and blocks a concurrent second deletion', () => {
+    store.load()
+    http.expectOne(collection).flush(envelope([row]))
+    expect(store.remove(departureTimeId(7))).toBe(true)
+    expect(store.remove(departureTimeId(7))).toBe(false)
+    expect(store.deleting()).toBe(true)
+    const request = http.expectOne(`${collection}/7`)
+    expect(request.request.method).toBe('DELETE')
+    request.flush(envelope(1))
+    expect(store.deleteOutcome()).toBe('confirmed')
+    expect(store.deletedId()).toBe(7)
+    expect(store.deleting()).toBe(false)
+    expect(store.deleteError()).toBeNull()
+    http.expectNone(() => true)
+  })
+
+  it('keeps the record and reports a rejected deletion', () => {
+    store.load()
+    http.expectOne(collection).flush(envelope([row]))
+    store.remove(departureTimeId(7))
+    http
+      .expectOne(`${collection}/7`)
+      .flush(
+        { code: '400', massage: 'Rejected', result: 0 },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    expect(store.deleteOutcome()).toBe('failed')
+    expect(store.deleteError()?.status).toBe(400)
+    expect(store.list()?.items).toHaveLength(1)
+  })
+
+  it('marks an unconfirmed deletion and never removes the record locally', () => {
+    store.load()
+    http.expectOne(collection).flush(envelope([row]))
+    store.remove(departureTimeId(7))
+    http.expectOne(`${collection}/7`).flush({}, { status: 500, statusText: 'Failure' })
+    expect(store.deleteOutcome()).toBe('unconfirmed')
+    expect(store.list()?.items).toHaveLength(1)
+  })
+
+  it('never publishes a deletion accepted for another company', () => {
+    store.remove(departureTimeId(7))
+    const request = http.expectOne(`${collection}/7`)
+    company.set(departureCompanyId(3))
+    request.flush(envelope(1))
+    expect(store.deleteOutcome()).toBe('none')
+    expect(store.deletedId()).toBeNull()
+  })
+
+  it('cancels a pending deletion when the session changes', () => {
+    store.remove(departureTimeId(7))
+    const request = http.expectOne(`${collection}/7`)
+    version.set(2)
+    user.set(null)
+    changes.next(2)
+    expect(request.cancelled).toBe(true)
+    expect(store.deleteOutcome()).toBe('none')
+  })
 
   it('cancels pending policy on session change and never sends the write afterward', () => {
     const decision = new Subject<boolean>()

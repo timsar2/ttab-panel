@@ -7,8 +7,11 @@ export interface PassengerFeatureConfig {
   readonly apiUrl: string
   readonly language: () => Signal<'fa' | 'en'>
   readonly companyId: () => Signal<number | null>
+  /** Gate the All Users view; the API must still authorize users/search per session role. */
+  readonly canViewUsers: () => Signal<boolean>
   readonly endpoints: {
     readonly search: string
+    readonly users: string
     readonly directions: string
     readonly shifts: string
     readonly stations: string
@@ -20,6 +23,9 @@ export interface PassengerFeatureConfig {
 export const PASSENGER_FEATURE = new InjectionToken<PassengerFeatureConfig>('PASSENGER_FEATURE')
 export const PASSENGER_COMPANY = new InjectionToken<Signal<number | null>>('PASSENGER_COMPANY')
 export const PASSENGER_LANGUAGE = new InjectionToken<Signal<'fa' | 'en'>>('PASSENGER_LANGUAGE')
+export const PASSENGER_CAN_VIEW_USERS = new InjectionToken<Signal<boolean>>(
+  'PASSENGER_CAN_VIEW_USERS',
+)
 
 function passengerProviders(config: PassengerFeatureConfig) {
   return [
@@ -27,6 +33,7 @@ function passengerProviders(config: PassengerFeatureConfig) {
     { provide: PASSENGER_FEATURE, useValue: config },
     { provide: PASSENGER_COMPANY, useFactory: config.companyId },
     { provide: PASSENGER_LANGUAGE, useFactory: config.language },
+    { provide: PASSENGER_CAN_VIEW_USERS, useFactory: config.canViewUsers },
   ]
 }
 

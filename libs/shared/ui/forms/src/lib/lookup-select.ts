@@ -96,6 +96,7 @@ export class LookupSelect {
     invalid: { en: 'Choose a valid value.', fa: 'یک مقدار معتبر انتخاب کنید.' },
   } satisfies Record<string, BilingualText>
   readonly retry = output<void>()
+  readonly valueChange = output<string>()
 
   protected readonly unavailable = computed(
     () =>
@@ -127,6 +128,7 @@ export class LookupSelect {
     if (!this.unavailable() && typeof value === 'string' && value !== state.value()) {
       state.value.set(value)
       state.markAsDirty()
+      this.valueChange.emit(value)
     }
     // Helm updates its local value before emitting, including synthetic outputs
     // while locked. Keep that local state consistent with the parent field.

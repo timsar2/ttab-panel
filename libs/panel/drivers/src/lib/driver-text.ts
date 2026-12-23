@@ -199,15 +199,6 @@ export const DRIVER_TEXT = {
     'Enter 10 digits, or leave this field empty.',
     '۱۰ رقم وارد کنید یا این فیلد را خالی بگذارید.',
   ),
-  coordinateRemovalBlocked: pair(
-    'Existing coordinates cannot be removed until the backend contract is approved.',
-    'تا زمان تأیید قرارداد سرور، حذف مختصات فعلی امکان‌پذیر نیست.',
-  ),
-  bothCoordinates: pair('Enter both latitude and longitude.', 'طول و عرض جغرافیایی را وارد کنید.'),
-  coordinateRange: pair(
-    'Enter a valid coordinate within its geographic range.',
-    'مختصات معتبر در محدوده جغرافیایی وارد کنید.',
-  ),
   firstName: pair('First name', 'نام'),
   lastName: pair('Last name', 'نام خانوادگی'),
   mobileNumber: pair('Mobile number', 'تلفن همراه'),
@@ -216,12 +207,6 @@ export const DRIVER_TEXT = {
   latitude: pair('Latitude', 'عرض جغرافیایی'),
   longitude: pair('Longitude', 'طول جغرافیایی'),
   chooseOnMap: pair('Choose on map', 'انتخاب روی نقشه'),
-  noCity: pair('No city selected', 'شهری انتخاب نشده است'),
-  notSelected: pair('Not selected', 'انتخاب نشده'),
-  cityLookupUnavailable: pair(
-    'City: {city}. City changes require a configured geography lookup.',
-    'شهر: {city}. برای تغییر شهر باید جستجوی جغرافیایی پیکربندی شود.',
-  ),
   profileImage: pair('Profile image', 'تصویر پروفایل'),
   profileImageReplacement: pair('Profile image replacement', 'جایگزینی تصویر پروفایل'),
   currentProfileImage: pair('Current profile image', 'تصویر پروفایل فعلی'),

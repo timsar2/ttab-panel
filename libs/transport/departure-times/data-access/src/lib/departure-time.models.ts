@@ -98,6 +98,11 @@ export function decodeDepartureTime(value: unknown): DepartureTimeDto {
   }
 }
 
+/** The delete endpoint reports the affected-row count, not the removed record. */
+export function decodeDepartureTimeDelete(value: unknown): number {
+  return transportInteger(value, 0)
+}
+
 export function decodeDepartureTimeList(
   value: unknown,
   company: DepartureCompanyId,

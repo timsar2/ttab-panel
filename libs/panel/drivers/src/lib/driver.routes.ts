@@ -15,16 +15,13 @@ export interface DriverFeatureConfig extends DriversDataConfig {
   readonly canManage?: () => Signal<boolean>
   /** Opt in only after approving account creation and welcome-message side effects. */
   readonly canRegisterPerson?: () => Signal<boolean>
-  /** Approved geography lookup adapter, owned by the consumer; absent means preserve city. */
-  readonly personCities?: () => Signal<readonly { value: string; label: string }[]>
+  readonly neshanMapApiKey?: string | null
+  readonly neshanServiceApiKey?: string | null
   readonly legacyPaths?: { readonly add?: string; readonly detail?: string }
 }
 export const DRIVER_FEATURE = new InjectionToken<DriverFeatureConfig>('DRIVER_FEATURE')
 export const DRIVER_MANAGE = new InjectionToken<Signal<boolean>>('DRIVER_MANAGE')
 export const DRIVER_REGISTER = new InjectionToken<Signal<boolean>>('DRIVER_REGISTER')
-export const DRIVER_PERSON_CITIES = new InjectionToken<
-  Signal<readonly { value: string; label: string }[]>
->('DRIVER_PERSON_CITIES')
 export const DRIVER_LANGUAGE = new InjectionToken<Signal<AutocompleteLanguage>>('DRIVER_LANGUAGE')
 export function provideDriverFeature(config: DriverFeatureConfig) {
   return makeEnvironmentProviders([
@@ -33,7 +30,6 @@ export function provideDriverFeature(config: DriverFeatureConfig) {
     { provide: DRIVER_FEATURE, useValue: config },
     { provide: DRIVER_MANAGE, useFactory: config.canManage ?? (() => signal(false)) },
     { provide: DRIVER_REGISTER, useFactory: config.canRegisterPerson ?? (() => signal(false)) },
-    { provide: DRIVER_PERSON_CITIES, useFactory: config.personCities ?? (() => signal([])) },
     {
       provide: DRIVER_LANGUAGE,
       useFactory: config.language ?? (() => signal<AutocompleteLanguage>('en')),

@@ -19,26 +19,24 @@ import {
   pattern,
   required,
   submit,
-  validate,
 } from '@angular/forms/signals'
 import { PersonDetail, PersonDraft, personDraft } from '@org/transport-people-data-access'
 import {
   TRANSPORT_IMAGE_FILE_TYPES,
   TransportImageUpload,
-  transportCoordinate,
   transportImageUpload,
 } from '@org/transport-http'
 import {
-  CoordinateFields,
   FileUploadControl,
-  LookupSelect,
+  LocationCoordinate,
+  LocationFields,
   SignalInput,
   type BilingualText,
   UploadSelection,
 } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
-import { DRIVER_LANGUAGE } from '../driver.routes'
+import { DRIVER_FEATURE, DRIVER_LANGUAGE } from '../driver.routes'
 import { driverTextPair } from '../driver-text'
 import { textForLanguage } from '@org/ui-forms'
 
@@ -50,15 +48,7 @@ export interface DriverPersonSubmission {
 @Component({
   selector: 'lib-driver-person-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    FormField,
-    SignalInput,
-    CoordinateFields,
-    LookupSelect,
-    FileUploadControl,
-    HlmButton,
-    HlmFieldImports,
-  ],
+  imports: [FormField, SignalInput, LocationFields, FileUploadControl, HlmButton, HlmFieldImports],
   template: `
     <form
       novalidate
@@ -85,36 +75,20 @@ export interface DriverPersonSubmission {
           }
         </div>
       }
-      @if (cities().length) {
-        <lib-lookup-select
-          [id]="idPrefix() + '-city'"
-          [language]="language()"
-          [label]="driverTextPair('city')"
-          [placeholder]="driverTextPair('noCity')"
-          [field]="personForm.cityId"
-          [options]="cities()"
-        />
-      } @else {
-        <p class="text-muted-foreground text-sm sm:col-span-2">
-          {{ text(driverTextPair('city')) }}:
-          {{ original()?.cityName ?? text(driverTextPair('notSelected')) }}.
-          {{
-            text(driverTextPair('cityLookupUnavailable')).replace(
-              '{city}',
-              original()?.cityName ?? text(driverTextPair('notSelected'))
-            )
-          }}
-        </p>
-      }
-      <lib-coordinate-fields
+      <lib-location-fields
         class="sm:col-span-2"
         [idPrefix]="idPrefix()"
+        [apiUrl]="config.apiUrl"
         [language]="language()"
-        [latitude]="personForm.latitude"
-        [longitude]="personForm.longitude"
-        [latitudeLabel]="driverTextPair('latitude')"
-        [longitudeLabel]="driverTextPair('longitude')"
-        [validationText]="coordinateValidationText"
+        [provinceName]="original()?.provinceName ?? null"
+        [cityId]="cityId()"
+        [coordinate]="coordinate()"
+        [resetKey]="locationResetKey()"
+        [disabled]="busy() || !allowed() || !hydrated()"
+        [mapApiKey]="config.neshanMapApiKey ?? null"
+        [mapServiceApiKey]="config.neshanServiceApiKey ?? null"
+        (cityIdChange)="setCityId($event)"
+        (coordinateChange)="setCoordinate($event)"
       />
       <div class="sm:col-span-2">
         <lib-file-upload
@@ -153,18 +127,28 @@ export class DriverPersonForm {
   readonly original = input<PersonDetail | null>(null)
   readonly busy = input(false)
   readonly allowed = input(false)
-  readonly cities = input<readonly { value: string; label: string }[]>([])
   readonly submitted = output<DriverPersonSubmission>()
+  protected readonly config = inject(DRIVER_FEATURE)
   protected readonly language =
     inject(DRIVER_LANGUAGE, { optional: true }) ?? signal<'en' | 'fa'>('en')
   protected readonly driverTextPair = driverTextPair
   protected readonly imageTypes = TRANSPORT_IMAGE_FILE_TYPES
   protected readonly image = signal<UploadSelection>({ kind: 'keep' })
   protected readonly resetKey = signal(0)
+  protected readonly locationResetKey = signal(0)
   protected readonly imageError = signal(false)
   protected readonly imagePending = computed(() => !['keep', 'replace'].includes(this.image().kind))
   protected readonly hydrated = signal(false)
   protected readonly draft = signal(personDraft(null))
+  protected readonly cityId = computed(() => this.draft().cityId)
+  protected readonly coordinate = computed<LocationCoordinate | null>(() => {
+    const latitude = this.draft().latitude.trim()
+    const longitude = this.draft().longitude.trim()
+    if (!latitude || !longitude) return null
+    const lat = Number(latitude)
+    const lng = Number(longitude)
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+  })
   readonly dirty = computed(() => this.personForm().dirty() || this.image().kind !== 'keep')
   protected readonly fields: readonly {
     key: keyof PersonDraft
@@ -191,35 +175,6 @@ export class DriverPersonForm {
     required(path.nationalId)
     pattern(path.nationalId, /^(?:\d{10})?$/)
     pattern(path.postalCode, /^(?:\d{10})?$/)
-    for (const key of ['latitude', 'longitude'] as const) {
-      validate(path[key], ({ value, valueOf }) => {
-        const other = valueOf(path[key === 'latitude' ? 'longitude' : 'latitude']).trim()
-        if (!value().trim() && !other) {
-          const original = this.original()
-          return original && (original.lat !== null || original.lng !== null)
-            ? {
-                kind: 'coordinate',
-                message: this.text(driverTextPair('coordinateRemovalBlocked')),
-              }
-            : null
-        }
-        if (!value().trim())
-          return { kind: 'coordinate', message: this.text(driverTextPair('bothCoordinates')) }
-        try {
-          transportCoordinate(
-            value(),
-            key === 'latitude' ? -90 : -180,
-            key === 'latitude' ? 90 : 180,
-          )
-          return null
-        } catch {
-          return {
-            kind: 'coordinate',
-            message: this.text(driverTextPair('coordinateRange')),
-          }
-        }
-      })
-    }
   })
   constructor() {
     afterNextRender(() => this.hydrated.set(true))
@@ -237,16 +192,17 @@ export class DriverPersonForm {
   protected text(value: BilingualText): string {
     return textForLanguage(value, this.language())
   }
+  protected setCityId(value: number | null): void {
+    this.personForm.cityId().value.set(value === null ? '' : String(value))
+    this.personForm.cityId().markAsDirty()
+  }
+  protected setCoordinate(location: LocationCoordinate): void {
+    this.personForm.latitude().value.set(String(location.lat))
+    this.personForm.longitude().value.set(String(location.lng))
+    this.personForm.latitude().markAsDirty()
+    this.personForm.longitude().markAsDirty()
+  }
   protected validationMessage(key: keyof PersonDraft, kind: string): string {
-    if (kind === 'coordinate') {
-      const value = String(this.draft()[key] ?? '').trim()
-      const otherKey = key === 'latitude' ? 'longitude' : 'latitude'
-      const other = String(this.draft()[otherKey] ?? '').trim()
-      if (!value && !other && this.original()?.lat !== null && this.original()?.lat !== undefined)
-        return this.text(driverTextPair('coordinateRemovalBlocked'))
-      if (!value || !other) return this.text(driverTextPair('bothCoordinates'))
-      return this.text(driverTextPair('coordinateRange'))
-    }
     if (kind === 'required') {
       if (key === 'mobileNumber') return this.text(driverTextPair('mobileRequired'))
       if (key === 'nationalId') return this.text(driverTextPair('nationalIdRequired'))
@@ -260,20 +216,13 @@ export class DriverPersonForm {
     }
     return this.text(driverTextPair('fieldRequired'))
   }
-  protected readonly coordinateValidationText = (): BilingualText => {
-    const latitude = this.draft().latitude.trim()
-    const longitude = this.draft().longitude.trim()
-    if (!latitude && !longitude && this.original()?.lat != null)
-      return driverTextPair('coordinateRemovalBlocked')
-    if (!latitude || !longitude) return driverTextPair('bothCoordinates')
-    return driverTextPair('coordinateRange')
-  }
   reset(original: PersonDetail | null = this.original()) {
     this.draft.set(personDraft(original))
     this.personForm().reset()
     this.image.set({ kind: 'keep' })
     this.imageError.set(false)
     this.resetKey.update(value => value + 1)
+    this.locationResetKey.update(value => value + 1)
   }
   protected save(event: Event) {
     event.preventDefault()

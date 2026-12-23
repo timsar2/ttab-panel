@@ -297,7 +297,9 @@ export class FileUploadControl {
   })
   protected readonly attachmentPreview = computed(() => {
     const replacement = this.replacement()
-    return replacement?.mime.startsWith('image/') ? this.previewUrl() : this.existingPreview()
+    return replacement?.mime.startsWith('image/')
+      ? (this.previewUrl() ?? this.selectionPreview())
+      : this.existingPreview()
   })
   protected readonly policyText = computed(() => {
     const description = this.policyDescription()
@@ -307,6 +309,7 @@ export class FileUploadControl {
     return `${this.text(copy.allowedTypes).replace('{types}', types)} · ${this.text(copy.maximumSize).replace('{size}', this.formatBytes(this.maxBytes()))}`
   })
   protected readonly previewUrl = signal<string | null>(null)
+  private readonly selectionPreview = signal<string | null>(null)
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID))
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput')
   private readonly context = computed(() => ({
@@ -353,6 +356,7 @@ export class FileUploadControl {
           this.release()
           this.ownedSelection = selection
         }
+        this.selectionPreview.set(selection.kind === 'replace' ? selection.file.dataUrl : null)
         previousContext = context
       })
     })
@@ -485,6 +489,7 @@ export class FileUploadControl {
       this.objectUrl = null
     }
     this.previewUrl.set(null)
+    this.selectionPreview.set(null)
     const input = this.fileInput()?.nativeElement
     if (input) input.value = ''
   }

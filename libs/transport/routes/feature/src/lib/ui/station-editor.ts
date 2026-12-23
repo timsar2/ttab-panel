@@ -27,11 +27,8 @@ import {
   StationDraft,
   routeId,
 } from '@org/transport-routes-data-access'
-import {
-  generateNeshanRoutePolyline,
-  LocationPickerComponent,
-  NeshanMapPoint,
-} from '@org/shared-maps'
+import { generateNeshanRoutePolyline, NeshanMapPoint } from '@org/shared-maps'
+import { LocationFields, type BilingualText } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
 import { ROUTE_FEATURE, ROUTE_LANGUAGE, ROUTE_MANAGE } from '../route.routes'
@@ -41,6 +38,7 @@ interface StationFormModel {
   id: number | null
   name: string
   address: string
+  provinceId: number | null
   cityId: string
   lat: string
   lng: string
@@ -51,6 +49,7 @@ const emptyStation: StationFormModel = {
   id: null,
   name: '',
   address: '',
+  provinceId: null,
   cityId: '',
   lat: '',
   lng: '',
@@ -66,7 +65,7 @@ const emptyStation: StationFormModel = {
     FormField,
     HlmButton,
     HlmFieldImports,
-    LocationPickerComponent,
+    LocationFields,
     RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -134,31 +133,6 @@ const emptyStation: StationFormModel = {
               />
             </div>
             <div hlmField>
-              <label hlmFieldLabel for="station-city">{{
-                language() === 'fa' ? 'شناسه شهر' : 'City ID'
-              }}</label>
-              <input
-                class="min-h-11 w-full"
-                id="station-city"
-                type="number"
-                [formField]="stationForm.cityId"
-              />
-            </div>
-            <div hlmField class="sm:col-span-2">
-              <label hlmFieldLabel for="station-coordinate">{{
-                language() === 'fa' ? 'موقعیت مکانی' : 'Station location'
-              }}</label>
-              <lib-location-picker
-                inputId="station-coordinate"
-                [apiKey]="config.neshanMapApiKey ?? null"
-                [serviceApiKey]="config.neshanServiceApiKey ?? null"
-                [language]="language()"
-                [location]="coordinate()"
-                [disabled]="saving() || !canManage()"
-                (locationChange)="setCoordinate($event)"
-              />
-            </div>
-            <div hlmField>
               <label hlmFieldLabel for="station-order">{{
                 language() === 'fa' ? 'شماره ایستگاه' : 'Station order'
               }}</label>
@@ -170,6 +144,22 @@ const emptyStation: StationFormModel = {
               />
             </div>
           </div>
+
+          <lib-location-fields
+            idPrefix="station"
+            [apiUrl]="config.apiUrl"
+            [language]="language()"
+            [provinceId]="draft().provinceId"
+            [provinceName]="provinceName()"
+            [cityId]="cityId()"
+            [coordinate]="coordinate()"
+            [disabled]="saving() || !canManage()"
+            [mapApiKey]="config.neshanMapApiKey ?? null"
+            [mapServiceApiKey]="config.neshanServiceApiKey ?? null"
+            [locationLabel]="locationLabel"
+            (cityIdChange)="setCityId($event)"
+            (coordinateChange)="setCoordinate($event)"
+          />
 
           <section class="rounded-lg border p-4" aria-labelledby="station-order-heading">
             <div class="mb-3">
@@ -334,6 +324,21 @@ export class StationEditor {
     disabled(schema.orderNo, () => true)
     required(schema.name)
   })
+  protected readonly locationLabel: BilingualText = {
+    en: 'Station location',
+    fa: 'موقعیت مکانی',
+  }
+  protected readonly cityId = computed(() => {
+    const value = this.draft().cityId
+    if (!value) return null
+    const id = Number(value)
+    return Number.isSafeInteger(id) ? id : null
+  })
+  protected readonly provinceName = computed(() => {
+    const stationId = this.draft().id
+    if (stationId === null) return null
+    return this.store.stations()?.find(station => station.id === stationId)?.provinceName ?? null
+  })
   protected readonly currentStationKey = computed(() => this.stationId() ?? -1)
   protected readonly stationListLink = computed(() => [
     '/client',
@@ -379,6 +384,7 @@ export class StationEditor {
               id: station.id,
               name: station.name,
               address: station.address ?? '',
+              provinceId: station.provinceId ?? null,
               cityId: station.cityId == null ? '' : String(station.cityId),
               lat: station.lat == null ? '' : String(station.lat),
               lng: station.lng == null ? '' : String(station.lng),
@@ -429,6 +435,9 @@ export class StationEditor {
   }
   protected move(index: number, delta: number) {
     this.reorder(index, index + delta)
+  }
+  protected setCityId(cityId: number | null) {
+    this.stationForm.cityId().value.set(cityId === null ? '' : String(cityId))
   }
   protected setCoordinate(location: { readonly lat: number; readonly lng: number }) {
     this.stationForm.lat().value.set(String(location.lat))

@@ -35,6 +35,7 @@ import {
   DepartureTimeListRequest,
   DepartureTimeSearch,
   decodeDepartureTime,
+  decodeDepartureTimeDelete,
   decodeDepartureTimeList,
   departureCompanyId,
   departureTimeId,
@@ -43,7 +44,7 @@ import {
 } from './departure-time.models'
 
 export interface DepartureTimeAccessRequest {
-  readonly action: 'list' | 'detail' | 'create' | 'update'
+  readonly action: 'list' | 'detail' | 'create' | 'update' | 'delete'
   readonly companyId: DepartureCompanyId
   readonly id?: DepartureTimeId
 }
@@ -133,6 +134,32 @@ export class DepartureTimesApi {
   }
   update(id: DepartureTimeId, draft: DepartureTimeDraft) {
     return this.save({ ...draft }, id)
+  }
+
+  /**
+   * The controller binds its complex delete request from the body, so the target id travels
+   * in the payload as well as in the route. A non-positive affected-row count is not a deletion.
+   */
+  delete(id: DepartureTimeId) {
+    return this.run('delete', id, () =>
+      this.http.request(
+        'DELETE',
+        `${this.paths.collection}/${id}`,
+        value =>
+          unwrapTransport(value, result => {
+            const deleted = decodeDepartureTimeDelete(result)
+            if (deleted < 1) {
+              throw new TransportError(
+                'business',
+                0,
+                'The server did not confirm the departure-time deletion.',
+              )
+            }
+            return deleted
+          }),
+        { id },
+      ),
+    )
   }
 
   private save(draft: DepartureTimeDraft, id?: DepartureTimeId) {

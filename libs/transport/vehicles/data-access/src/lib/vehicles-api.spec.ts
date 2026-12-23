@@ -105,7 +105,7 @@ describe('VehiclesApi', () => {
     const types = firstValueFrom(api.types())
     const typesRequest = http.expectOne('/test-api/v1/vehicle/types')
     expect(typesRequest.request.method).toBe('GET')
-    typesRequest.flush({ code: '2000', massage: 'Success', result: [{ id: 4, model: 'Bus' }] })
+    typesRequest.flush([{ id: 4, model: 'Bus' }])
     await expect(types).resolves.toEqual([{ id: 4, carTypeId: null, model: 'Bus' }])
 
     for (const id of [null, carId(7)] as const) {
@@ -121,7 +121,7 @@ describe('VehiclesApi', () => {
     const typeWrite = http.expectOne('/test-api/v1/vehicle/types')
     expect(typeWrite.request.method).toBe('POST')
     expect(typeWrite.request.body).toEqual({ carTypeId: null, model: 'Van' })
-    typeWrite.flush({ code: '2000', massage: 'Success', result: null })
+    typeWrite.flush({ id: 9 })
     await expect(createType).resolves.toBeUndefined()
 
     const remove = firstValueFrom(api.delete(carId(7)))

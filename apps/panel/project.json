@@ -21,6 +21,11 @@
             "output": "/"
           },
           {
+            "glob": "avif_enc*.wasm",
+            "input": "node_modules/@jsquash/avif/codec/enc",
+            "output": "assets"
+          },
+          {
             "glob": "**/*",
             "input": "apps/panel/public"
           }

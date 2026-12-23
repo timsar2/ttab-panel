@@ -36,15 +36,18 @@ export function createPanelShiftTimeRoutes() {
           of(
             (request.action === 'list' ||
               request.action === 'detail' ||
-              request.action === 'update') &&
+              request.action === 'create' ||
+              request.action === 'update' ||
+              request.action === 'delete') &&
               !!session.user() &&
               context.status() === 'ready' &&
               context.company()?.id === request.companyId,
           )
       },
       canManage: () => signal(true),
-      canCreate: () => signal(false),
+      canCreate: () => signal(true),
       canUpdate: () => signal(true),
+      canDelete: () => signal(true),
       deniedMessage: {
         en: 'Departure-time access is not enabled until company and entity permissions are approved.',
         fa: 'دسترسی به زمان‌های حرکت تا زمان تأیید مجوزهای شرکت و موجودیت فعال نشده است.',

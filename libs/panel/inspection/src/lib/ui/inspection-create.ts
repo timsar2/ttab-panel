@@ -99,7 +99,7 @@ function validDate(value: string): boolean {
       </header>
       <form class="grid gap-6" (submit)="save($event)">
         <section
-          class="grid gap-4 rounded-xl border p-5 md:grid-cols-2"
+          class="grid gap-4 rounded-xl border p-5 sm:grid-cols-2"
           aria-label="{{ t('create') }}"
         >
           <div class="grid gap-2">

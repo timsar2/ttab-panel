@@ -39,8 +39,16 @@ export const VEHICLE_TEXT = {
   carInsuranceImage: { en: 'Insurance image', fa: 'تصویر بیمه‌نامه' },
   carCardImage: { en: 'Vehicle-card image', fa: 'تصویر کارت خودرو' },
   photoPolicy: {
-    en: 'JPEG, PNG, or WebP, maximum 160 KiB per file.',
-    fa: 'فرمت JPEG، PNG یا WebP، حداکثر ۱۶۰ کیلوبایت برای هر فایل.',
+    en: 'JPEG, PNG, or WebP, maximum 512 KiB per file.',
+    fa: 'فرمت JPEG، PNG یا WebP، حداکثر ۵۱۲ کیلوبایت برای هر فایل.',
+  },
+  cropFailed: {
+    en: 'Unable to crop and convert the image to AVIF. Select the image again to retry.',
+    fa: 'برش و تبدیل تصویر به AVIF ناموفق بود. برای تلاش دوباره تصویر را دوباره انتخاب کنید.',
+  },
+  convertingImage: {
+    en: 'Converting the cropped image to AVIF...',
+    fa: 'در حال تبدیل تصویر برشخورده به AVIF...',
   },
   saveFailed: {
     en: 'Unable to save the vehicle. Your changes remain in the form.',

@@ -167,11 +167,11 @@ const checkLabels: Record<InspectionCheck, InspectionTextKey> = {
         @if (canManageActions()) {
           <form
             id="inspection-action-form"
-            class="mt-6 grid gap-3 border-t pt-5"
+            class="mt-6 grid gap-3 border-t pt-5 sm:grid-cols-2"
             novalidate
             (submit)="saveAction($event)"
           >
-            <h3 class="font-medium">{{ t('addAction') }}</h3>
+            <h3 class="font-medium sm:col-span-2">{{ t('addAction') }}</h3>
             <label class="grid gap-2 text-sm" for="inspection-completed-at">{{
               t('completedAt')
             }}</label
@@ -191,17 +191,19 @@ const checkLabels: Record<InspectionCheck, InspectionTextKey> = {
               [formField]="actionForm.description"
             ></textarea>
             @if (actionForm().touched() && actionForm().invalid()) {
-              <p role="alert">{{ t('dateRequired') }} {{ t('descriptionRequired') }}</p>
+              <p role="alert" class="sm:col-span-2">
+                {{ t('dateRequired') }} {{ t('descriptionRequired') }}
+              </p>
             }
             @if (actionError()) {
-              <p role="alert">{{ actionError() }}</p>
+              <p role="alert" class="sm:col-span-2">{{ actionError() }}</p>
             }
             @if (actionSaved()) {
-              <p role="status">{{ t('saved') }}</p>
+              <p role="status" class="sm:col-span-2">{{ t('saved') }}</p>
             }
             <button
               hlmBtn
-              class="min-h-11 justify-self-start"
+              class="min-h-11 justify-self-start sm:col-span-2"
               type="submit"
               [disabled]="savingAction()"
             >

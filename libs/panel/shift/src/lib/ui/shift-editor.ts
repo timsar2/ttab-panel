@@ -106,7 +106,7 @@ const emptyGroup = (): ShiftGroupDraft => ({
           {{ t('saved') }}
         </p>
       }
-      <form class="grid max-w-2xl gap-5" novalidate (submit)="saveShift($event)">
+      <form class="grid max-w-2xl gap-5 sm:grid-cols-2" novalidate (submit)="saveShift($event)">
         <div hlmField>
           <label hlmFieldLabel for="shift-group">{{ t('group') }}</label>
           <div class="flex gap-2">
@@ -119,7 +119,9 @@ const emptyGroup = (): ShiftGroupDraft => ({
             >
               <option value="">{{ t('selectGroup') }}</option>
               @for (group of groups(); track group.id) {
-                <option [value]="group.id">{{ group.name }}</option>
+                <option [value]="group.id" [selected]="group.id === draft().shiftGroupId">
+                  {{ group.name }}
+                </option>
               }
             </select>
             <button
@@ -144,72 +146,77 @@ const emptyGroup = (): ShiftGroupDraft => ({
             <hlm-field-error [forceShow]="true">{{ t('shiftNameRequired') }}</hlm-field-error>
           }
         </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div hlmField>
-            <label hlmFieldLabel for="shift-order">{{ t('order') }}</label
-            ><input
-              libSignalInput
-              id="shift-order"
-              type="number"
-              class="min-h-11"
-              [formField]="shiftForm.orderNo"
-            />
-            @if (shiftForm.orderNo().touched() && shiftForm.orderNo().invalid()) {
-              <hlm-field-error [forceShow]="true">{{ t('orderRequired') }}</hlm-field-error>
-            }
-          </div>
-          <div hlmField>
-            <label hlmFieldLabel for="shift-cycle">{{ t('cycle') }}</label
-            ><input
-              libSignalInput
-              id="shift-cycle"
-              type="number"
-              class="min-h-11"
-              [formField]="shiftForm.rateCycle"
-            />
-            @if (shiftForm.rateCycle().touched() && shiftForm.rateCycle().invalid()) {
-              <hlm-field-error [forceShow]="true">{{ t('cycleRequired') }}</hlm-field-error>
-            }
-          </div>
+        <div hlmField>
+          <label hlmFieldLabel for="shift-order">{{ t('order') }}</label
+          ><input
+            libSignalInput
+            id="shift-order"
+            type="number"
+            class="min-h-11"
+            [formField]="shiftForm.orderNo"
+          />
+          @if (shiftForm.orderNo().touched() && shiftForm.orderNo().invalid()) {
+            <hlm-field-error [forceShow]="true">{{ t('orderRequired') }}</hlm-field-error>
+          }
         </div>
-        <label class="flex min-h-11 items-center gap-3"
+        <div hlmField>
+          <label hlmFieldLabel for="shift-cycle">{{ t('cycle') }}</label
+          ><input
+            libSignalInput
+            id="shift-cycle"
+            type="number"
+            class="min-h-11"
+            [formField]="shiftForm.rateCycle"
+          />
+          @if (shiftForm.rateCycle().touched() && shiftForm.rateCycle().invalid()) {
+            <hlm-field-error [forceShow]="true">{{ t('cycleRequired') }}</hlm-field-error>
+          }
+        </div>
+        <label class="flex min-h-11 items-center gap-3 sm:col-span-2"
           ><input type="checkbox" [checked]="draft().offShift" (change)="setOffShift($event)" />{{
             t('offShift')
           }}</label
         >
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div hlmField>
-            <label hlmFieldLabel for="shift-outbound">{{ t('outbound') }}</label
-            ><select
-              id="shift-outbound"
-              class="bg-background min-h-11 rounded-md border px-3"
-              [value]="draft().entranceShiftTimeId ?? ''"
-              [disabled]="draft().offShift"
-              (change)="setTime($event, 'entranceShiftTimeId')"
-            >
-              <option value="">-</option>
-              @for (time of times(); track time.id) {
-                <option [value]="time.id">{{ time.name }} · {{ time.shiftTime }}</option>
-              }
-            </select>
-          </div>
-          <div hlmField>
-            <label hlmFieldLabel for="shift-return">{{ t('return') }}</label
-            ><select
-              id="shift-return"
-              class="bg-background min-h-11 rounded-md border px-3"
-              [value]="draft().returnShiftTimeId ?? ''"
-              [disabled]="draft().offShift"
-              (change)="setTime($event, 'returnShiftTimeId')"
-            >
-              <option value="">-</option>
-              @for (time of times(); track time.id) {
-                <option [value]="time.id">{{ time.name }} · {{ time.shiftTime }}</option>
-              }
-            </select>
-          </div>
+        <div hlmField>
+          <label hlmFieldLabel for="shift-outbound">{{ t('outbound') }}</label
+          ><select
+            id="shift-outbound"
+            class="bg-background min-h-11 rounded-md border px-3"
+            [value]="draft().entranceShiftTimeId ?? ''"
+            [disabled]="draft().offShift"
+            (change)="setTime($event, 'entranceShiftTimeId')"
+          >
+            <option value="">-</option>
+            @for (time of times(); track time.id) {
+              <option [value]="time.id" [selected]="time.id === draft().entranceShiftTimeId">
+                {{ time.name }} · {{ time.shiftTime }}
+              </option>
+            }
+          </select>
         </div>
-        <button hlmBtn type="submit" class="min-h-11 justify-self-start" [disabled]="saving()">
+        <div hlmField>
+          <label hlmFieldLabel for="shift-return">{{ t('return') }}</label
+          ><select
+            id="shift-return"
+            class="bg-background min-h-11 rounded-md border px-3"
+            [value]="draft().returnShiftTimeId ?? ''"
+            [disabled]="draft().offShift"
+            (change)="setTime($event, 'returnShiftTimeId')"
+          >
+            <option value="">-</option>
+            @for (time of times(); track time.id) {
+              <option [value]="time.id" [selected]="time.id === draft().returnShiftTimeId">
+                {{ time.name }} · {{ time.shiftTime }}
+              </option>
+            }
+          </select>
+        </div>
+        <button
+          hlmBtn
+          type="submit"
+          class="min-h-11 justify-self-start sm:col-span-2"
+          [disabled]="saving()"
+        >
           {{ t('saveShift') }}
         </button>
       </form>
@@ -231,7 +238,7 @@ const emptyGroup = (): ShiftGroupDraft => ({
         @if (typesError()) {
           <p role="alert" class="text-destructive">{{ typesError() }}</p>
         }
-        <form class="mt-5 grid gap-4" novalidate (submit)="saveGroup($event)">
+        <form class="mt-5 grid gap-4 sm:grid-cols-2" novalidate (submit)="saveGroup($event)">
           <div hlmField>
             <label hlmFieldLabel for="group-type">{{ t('selectType') }}</label
             ><select
@@ -242,7 +249,9 @@ const emptyGroup = (): ShiftGroupDraft => ({
             >
               <option value="">-</option>
               @for (type of types(); track type.id) {
-                <option [value]="type.id">{{ type.name }}</option>
+                <option [value]="type.id" [selected]="type.id === groupDraft().shiftTypeId">
+                  {{ type.name }}
+                </option>
               }
             </select>
             @if (groupForm.shiftTypeId().touched() && groupForm.shiftTypeId().invalid()) {
@@ -256,35 +265,33 @@ const emptyGroup = (): ShiftGroupDraft => ({
               <hlm-field-error [forceShow]="true">{{ t('groupNameRequired') }}</hlm-field-error>
             }
           </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div hlmField>
-              <label hlmFieldLabel for="group-date">{{ t('startDate') }}</label>
-              <lib-jalali-date-picker
-                inputId="group-date"
-                [language]="language()"
-                [value]="groupDraft().startDate || null"
-                [disabled]="groupSaving()"
-                (valueChange)="setGroupStartDate($event)"
-              />
-              @if (groupForm.startDate().touched() && groupForm.startDate().invalid()) {
-                <hlm-field-error [forceShow]="true">{{ t('dateRequired') }}</hlm-field-error>
-              }
-            </div>
-            <div hlmField>
-              <label hlmFieldLabel for="group-cycle">{{ t('cycle') }}</label
-              ><input
-                libSignalInput
-                id="group-cycle"
-                type="number"
-                class="min-h-11"
-                [formField]="groupForm.rateCycle"
-              />
-              @if (groupForm.rateCycle().touched() && groupForm.rateCycle().invalid()) {
-                <hlm-field-error [forceShow]="true">{{ t('cycleRequired') }}</hlm-field-error>
-              }
-            </div>
+          <div hlmField>
+            <label hlmFieldLabel for="group-date">{{ t('startDate') }}</label
+            ><lib-jalali-date-picker
+              inputId="group-date"
+              [language]="language()"
+              [value]="groupDraft().startDate || null"
+              [disabled]="groupSaving()"
+              (valueChange)="setGroupStartDate($event)"
+            />
+            @if (groupForm.startDate().touched() && groupForm.startDate().invalid()) {
+              <hlm-field-error [forceShow]="true">{{ t('dateRequired') }}</hlm-field-error>
+            }
           </div>
-          <fieldset class="grid gap-2 sm:grid-cols-2">
+          <div hlmField>
+            <label hlmFieldLabel for="group-cycle">{{ t('cycle') }}</label
+            ><input
+              libSignalInput
+              id="group-cycle"
+              type="number"
+              class="min-h-11"
+              [formField]="groupForm.rateCycle"
+            />
+            @if (groupForm.rateCycle().touched() && groupForm.rateCycle().invalid()) {
+              <hlm-field-error [forceShow]="true">{{ t('cycleRequired') }}</hlm-field-error>
+            }
+          </div>
+          <fieldset class="grid gap-2 sm:col-span-2 sm:grid-cols-2">
             <legend class="mb-2 font-medium">
               {{ t('holidayDays') }}
             </legend>
@@ -317,7 +324,7 @@ const emptyGroup = (): ShiftGroupDraft => ({
               />{{ t('publicHoliday') }}</label
             >
           </fieldset>
-          <div class="flex justify-end gap-2">
+          <div class="flex justify-end gap-2 sm:col-span-2">
             <button hlmBtn type="button" variant="outline" class="min-h-11" hlmDialogClose>
               {{ t('cancel') }}</button
             ><button
@@ -438,8 +445,8 @@ export class ShiftEditor {
                 rateCycle: 1,
                 offShift: false,
                 orderNo: data.detail.orderNo,
-                entranceShiftTimeId: data.detail.entranceShiftTimeId,
-                returnShiftTimeId: data.detail.returnShiftTimeId,
+                entranceShiftTimeId: data.detail.entranceShiftTimeId ?? null,
+                returnShiftTimeId: data.detail.returnShiftTimeId ?? null,
               })
               this.shiftForm().reset()
             }

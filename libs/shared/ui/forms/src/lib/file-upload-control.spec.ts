@@ -452,7 +452,7 @@ describe('FileUploadControl consumers', () => {
     ControlledReader.instances[1].complete('data:image/png;base64,YQ==')
     await fixture.whenStable()
     expect(consumer.image().kind).toBe('replace')
-    expect(imageRoot.querySelector('img')).toBeNull()
+    expect(imageRoot.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,YQ==')
     expect(imageRoot.textContent).toContain('logo.PNG')
   })
 

@@ -112,7 +112,7 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
       @if (store.status() === 'ready') {
         <form
           novalidate
-          class="mt-4 grid gap-5 md:grid-cols-2"
+          class="mt-4 grid gap-5 sm:grid-cols-2"
           (submit)="save($event)"
           [attr.aria-busy]="store.saving()"
         >
@@ -215,7 +215,7 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
             />
           </div>
           <lib-coordinate-fields
-            class="md:col-span-2"
+            class="sm:col-span-2"
             idPrefix="company-location"
             [language]="language()"
             [latitude]="editorForm.latitude"
@@ -223,7 +223,7 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
           />
           @if (config.editor?.maxLogoBytes; as maximum) {
             <lib-file-upload
-              class="md:col-span-2"
+              class="sm:col-span-2"
               id="company-logo"
               [language]="language()"
               [label]="{ en: 'Company logo', fa: 'لوگوی شرکت' }"
@@ -241,11 +241,11 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
               [resetKey]="store.revision()"
             />
           }
-          <p class="text-muted-foreground text-sm md:col-span-2">
+          <p class="text-muted-foreground text-sm sm:col-span-2">
             Existing logo is kept unless a replacement is selected. Logo removal and location
             clearing remain unavailable until backend semantics are confirmed.
           </p>
-          <div class="flex flex-wrap gap-3 md:col-span-2">
+          <div class="flex flex-wrap gap-3 sm:col-span-2">
             <button
               hlmBtn
               class="min-h-11"

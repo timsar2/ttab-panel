@@ -81,9 +81,7 @@ test('vehicle route entry fetches company list, car types, and driver autocomple
     }
     if (url.pathname.endsWith('/types') && route.request().method() === 'GET') {
       typeReads.push(url.pathname)
-      return route.fulfill({
-        json: { code: '2000', massage: null, result: [{ id: 4, model: 'Bus' }] },
-      })
+      return route.fulfill({ json: [{ id: 4, model: 'Bus' }] })
     }
     if (url.pathname.endsWith('/7') && route.request().method() === 'GET') {
       vehicleDetailReads++

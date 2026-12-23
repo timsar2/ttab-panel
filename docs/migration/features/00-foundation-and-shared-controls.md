@@ -79,6 +79,36 @@ results here as shared controls are delivered. Do not mark proposed controls don
   remains disabled due to the confirmed stale-path backend defect; FND-11 does not
   assert that COMPANY-08's backend-removal gate has been resolved.
 
+### 2026-12-22: Shared Province/City/Map Location Control
+
+- Added `LocationFields` (`lib-location-fields`) inside existing `@org/ui-forms`,
+  not a project per component. It owns the province select, the dependent city
+  select with superseded-request cancellation, and the Neshan map picker behind a
+  controlled model (`cityId` in/out, `coordinate` out, `provinceName` hint plus
+  `resetKey` for edit/reset re-resolution). Province/city reads use the
+  consumer-configured `apiUrl` (`GET states`, `POST states/cities`) with
+  runtime-shaped lookup decoding and error/retry states on `LookupSelect`.
+- `LookupSelect` gained a `valueChange` output that fires only for accepted
+  user-driven changes, so dependent resets never fire on external writes.
+- Consumers standardized on the same control: the user create, user detail and
+  user-management detail edit forms (replacing raw city/lat/lng number inputs and
+  the inline picker) and `DriverPersonForm` for both add-driver and edit-driver
+  routes, including the "Edit person details" panel (replacing the city lookup
+  adapter input and typed coordinate fields). The driver config now carries the
+  Neshan keys; the unused `personCities`/`DRIVER_PERSON_CITIES` adapter and the
+  city-lookup-unavailable fallback copy were removed with their consumers.
+- Evidence: shared forms 66 tests (6 new for the cascade, hint resolution,
+  reset, coordinate output, disabled and retry states), panel users 6, panel
+  drivers 17 of 18 with the remaining autocomplete failure reproduced on the
+  unmodified baseline; lint/typecheck pass for the touched projects and the
+  panel production AOT build succeeds. Browser e2e for the driver editor was
+  prepared (states fixtures plus province/city/location assertions) but cannot
+  run at this baseline: since `remove bff` the session lives only in memory, so
+  every `page.goto` after login drops authentication, and the suite still
+  expects the removed `/workspace` route. Panel initial bundle is already over
+  the 500 kB budget at baseline; the control adds the map picker to eagerly
+  imported `@org/ui-forms` consumers.
+
 ### 2026-11-08: Authoritative Transport Contract Review (FND-04)
 
 Source verification, not live-backend acceptance. Paths below are relative to

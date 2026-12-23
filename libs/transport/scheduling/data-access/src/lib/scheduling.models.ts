@@ -49,8 +49,8 @@ export interface ShiftDetail {
   readonly shiftGroupName: string
   readonly name: string
   readonly shiftGroupId?: number
-  readonly entranceShiftTimeId: number
-  readonly returnShiftTimeId: number
+  readonly entranceShiftTimeId?: number
+  readonly returnShiftTimeId?: number
   readonly orderNo: number
 }
 
@@ -93,6 +93,12 @@ export function schedulingId(value: unknown): number {
 
 function optionalId(value: unknown): number | undefined {
   return value === null || value === undefined ? undefined : schedulingId(value)
+}
+
+/** Shift time references are nullable on the legacy detail DTO; an unset service is not an error. */
+function optionalTimeId(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === 0) return undefined
+  return schedulingId(value)
 }
 
 function optionalString(row: Record<string, unknown>, key: string): string | undefined {
@@ -184,8 +190,8 @@ export function decodeShiftDetail(value: unknown): ShiftDetail {
     shiftGroupName: row['shiftGroupName'],
     name: row['name'],
     shiftGroupId: optionalId(row['shiftGroupId']),
-    entranceShiftTimeId: schedulingId(row['entranceShiftTimeId']),
-    returnShiftTimeId: schedulingId(row['returnShiftTimeId']),
+    entranceShiftTimeId: optionalTimeId(row['entranceShiftTimeId']),
+    returnShiftTimeId: optionalTimeId(row['returnShiftTimeId']),
     orderNo: transportInteger(row['orderNo'], 0, 32767),
   }
 }

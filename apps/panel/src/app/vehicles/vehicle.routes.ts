@@ -15,6 +15,12 @@ const vehicleReadActions = new Set<VehicleAccessRequest['action']>([
   'detail',
   'list-types',
 ])
+const vehicleWriteActions = new Set<VehicleAccessRequest['action']>([
+  'create',
+  'update',
+  'delete',
+  'create-type',
+])
 const driverReadActions = new Set(['search', 'detail'])
 const peopleReadActions = new Set(['detail'])
 
@@ -39,14 +45,14 @@ function canReadCompanyData(
   )
 }
 
-export function canReadVehicleRequest(
+export function canAccessVehicleRequest(
   request: VehicleAccessRequest,
   activeCompanyId: number | null,
   roles: readonly string[] | undefined,
 ) {
   return (
     activeCompanyId === request.companyId &&
-    vehicleReadActions.has(request.action) &&
+    (vehicleReadActions.has(request.action) || vehicleWriteActions.has(request.action)) &&
     hasAnyRole(roles, manageRoles)
   )
 }
@@ -81,7 +87,7 @@ export function createPanelVehicleRoutes() {
       return request => {
         const activeCompanyId =
           context.status() === 'ready' ? (context.company()?.id ?? null) : null
-        return of(canReadVehicleRequest(request, activeCompanyId, session.user()?.roles))
+        return of(canAccessVehicleRequest(request, activeCompanyId, session.user()?.roles))
       }
     },
     canActivate: requireAnyRole(manageRoles),

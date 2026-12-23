@@ -51,15 +51,6 @@ export interface UserDetail {
   readonly profileImage?: string | null
 }
 
-export interface Choice {
-  readonly id: number
-  readonly name: string
-}
-
-interface LocationEnvelope {
-  readonly result: readonly Choice[]
-}
-
 export interface Role {
   readonly id: string
   readonly name: string
@@ -201,14 +192,6 @@ export function deleteUser(http: HttpClient, config: UserFeatureConfig, id: numb
 
 export function userHttp() {
   return inject(HttpClient)
-}
-
-export function userProvinceList(http: HttpClient, config: UserFeatureConfig) {
-  return http.get<LocationEnvelope>(`${config.apiUrl}/states`)
-}
-
-export function userCityList(http: HttpClient, config: UserFeatureConfig, provinceId: number) {
-  return http.post<LocationEnvelope>(`${config.apiUrl}/states/cities`, { provinceId })
 }
 
 export function userRoleList(http: HttpClient, config: UserFeatureConfig) {

@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   untracked,
+  type WritableSignal,
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import {
@@ -38,9 +39,13 @@ import {
   AutocompleteSearch,
   ConfirmDialog,
   FileUploadControl,
+  ImageCropDialog,
+  ImageFieldProcessor,
   LookupSelect,
   UploadSelection,
   type BilingualText,
+  type CroppedImage,
+  type ImageCropSelection,
 } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
@@ -62,6 +67,11 @@ interface TypeFormModel {
   model: string
 }
 
+interface VehicleImageCrop {
+  readonly field: CarDocumentField
+  readonly source: string
+}
+
 const blankVehicle: VehicleFormModel = {
   driverId: null,
   vehicleTypeId: '',
@@ -73,8 +83,8 @@ const blankVehicle: VehicleFormModel = {
 const blankType: TypeFormModel = { carTypeId: null, model: '' }
 
 const photoPolicy: BilingualText = {
-  en: 'JPEG, PNG, or WebP. Maximum 160 KiB per image. Existing images are preserved unless replaced.',
-  fa: 'فرمت JPEG، PNG یا WebP. حداکثر ۱۶۰ کیلوبایت برای هر تصویر. تصاویر فعلی تا زمان جایگزینی حفظ می‌شوند.',
+  en: 'JPEG, PNG, or WebP. Maximum 512 KiB per image. The cropped image is stored as AVIF. Existing images are preserved unless replaced.',
+  fa: 'فرمت JPEG، PNG یا WebP. حداکثر ۵۱۲ کیلوبایت برای هر تصویر. تصویر برشخورده به صورت AVIF ذخیره می‌شود. تصاویر فعلی تا زمان جایگزینی حفظ می‌شوند.',
 }
 
 @Component({
@@ -86,6 +96,7 @@ const photoPolicy: BilingualText = {
     FormField,
     HlmButton,
     HlmFieldImports,
+    ImageCropDialog,
     LookupSelect,
     RouterLink,
   ],
@@ -306,59 +317,44 @@ const photoPolicy: BilingualText = {
             class="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2"
             [attr.aria-label]="language() === 'fa' ? 'تصاویر خودرو' : 'Vehicle images'"
           >
-            <lib-file-upload
-              class="min-w-0"
-              id="vehicle-photo"
-              [language]="language()"
-              [label]="copy('carImage')"
-              [allowedTypes]="imageTypes"
-              [maxBytes]="imageMaxBytes"
-              [policyDescription]="photoPolicy"
-              [existingName]="existingName('carImage')"
-              [existingPreview]="store.detail()?.carImage ?? null"
-              [disabled]="store.mutating() || !canWrite()"
-              [(value)]="carImage"
-            />
-            <lib-file-upload
-              class="min-w-0"
-              id="vehicle-smart-card"
-              [language]="language()"
-              [label]="copy('carSmartCardImage')"
-              [allowedTypes]="imageTypes"
-              [maxBytes]="imageMaxBytes"
-              [policyDescription]="photoPolicy"
-              [existingName]="existingName('carSmartCardImage')"
-              [existingPreview]="store.detail()?.carSmartCardImage ?? null"
-              [disabled]="store.mutating() || !canWrite()"
-              [(value)]="carSmartCardImage"
-            />
-            <lib-file-upload
-              class="min-w-0"
-              id="vehicle-insurance"
-              [language]="language()"
-              [label]="copy('carInsuranceImage')"
-              [allowedTypes]="imageTypes"
-              [maxBytes]="imageMaxBytes"
-              [policyDescription]="photoPolicy"
-              [existingName]="existingName('carInsuranceImage')"
-              [existingPreview]="store.detail()?.carInsuranceImage ?? null"
-              [disabled]="store.mutating() || !canWrite()"
-              [(value)]="carInsuranceImage"
-            />
-            <lib-file-upload
-              class="min-w-0"
-              id="vehicle-card"
-              [language]="language()"
-              [label]="copy('carCardImage')"
-              [allowedTypes]="imageTypes"
-              [maxBytes]="imageMaxBytes"
-              [policyDescription]="photoPolicy"
-              [existingName]="existingName('carCardImage')"
-              [existingPreview]="store.detail()?.carCardImage ?? null"
-              [disabled]="store.mutating() || !canWrite()"
-              [(value)]="carCardImage"
-            />
+            @for (field of imageFields; track field.key) {
+              <div class="min-w-0">
+                <lib-file-upload
+                  class="min-w-0"
+                  [id]="field.id"
+                  [language]="language()"
+                  [label]="copy(field.key)"
+                  [allowedTypes]="imageTypes"
+                  [maxBytes]="imageMaxBytes"
+                  [policyDescription]="photoPolicy"
+                  [existingName]="existingName(field.key)"
+                  [existingPreview]="existingPreview(field.key)"
+                  [disabled]="store.mutating() || !canWrite()"
+                  [value]="imageSelection(field.key)"
+                  (valueChange)="selectImage(field.key, $event)"
+                />
+                @if (imageSlots()[field.key].processing) {
+                  <p role="status" class="text-muted-foreground mt-1 text-xs">
+                    {{ copy('convertingImage') }}
+                  </p>
+                }
+                @if (imageSlots()[field.key].error) {
+                  <p role="alert" class="text-destructive mt-1 text-xs">
+                    {{ copy('cropFailed') }}
+                  </p>
+                }
+              </div>
+            }
           </section>
+          <lib-image-crop-dialog
+            [open]="cropOpen()"
+            [source]="cropState()?.source ?? null"
+            [language]="language()"
+            [disabled]="store.mutating()"
+            (openChange)="cropOpen.set($event)"
+            (cropped)="applyCrop($event)"
+            (cancelled)="cancelCrop()"
+          />
           <div class="flex flex-wrap gap-2 sm:col-span-2">
             <button
               hlmBtn
@@ -400,6 +396,7 @@ export class VehicleEditor {
   protected readonly canManage = inject(VEHICLE_MANAGE)
   private readonly vehicles = inject(VehiclesApi)
   private readonly drivers = inject(DriversApi)
+  private conversionId = 0
   private readonly session = inject(SessionStore)
   private readonly route = inject(ActivatedRoute)
   private readonly router = inject(Router)
@@ -449,12 +446,34 @@ export class VehicleEditor {
     })
   })
   protected readonly imageTypes = TRANSPORT_IMAGE_FILE_TYPES
-  protected readonly imageMaxBytes = 163840
+  protected readonly imageMaxBytes = 524288
   protected readonly photoPolicy = photoPolicy
-  protected readonly carImage = signal<UploadSelection>({ kind: 'keep' })
-  protected readonly carSmartCardImage = signal<UploadSelection>({ kind: 'keep' })
-  protected readonly carInsuranceImage = signal<UploadSelection>({ kind: 'keep' })
-  protected readonly carCardImage = signal<UploadSelection>({ kind: 'keep' })
+  protected readonly imageFields: readonly { key: CarDocumentField; id: string }[] = [
+    { key: 'carImage', id: 'vehicle-photo' },
+    { key: 'carSmartCardImage', id: 'vehicle-smart-card' },
+    { key: 'carInsuranceImage', id: 'vehicle-insurance' },
+    { key: 'carCardImage', id: 'vehicle-card' },
+  ]
+  protected readonly imageSelections: Record<CarDocumentField, WritableSignal<UploadSelection>> = {
+    carImage: signal<UploadSelection>({ kind: 'keep' }),
+    carSmartCardImage: signal<UploadSelection>({ kind: 'keep' }),
+    carInsuranceImage: signal<UploadSelection>({ kind: 'keep' }),
+    carCardImage: signal<UploadSelection>({ kind: 'keep' }),
+  }
+  protected readonly imageNames = signal<Record<CarDocumentField, string>>({
+    carImage: 'carImage',
+    carSmartCardImage: 'carSmartCardImage',
+    carInsuranceImage: 'carInsuranceImage',
+    carCardImage: 'carCardImage',
+  })
+  protected readonly imageProcessor = new ImageFieldProcessor<CarDocumentField>({
+    fields: this.imageFields.map(field => field.key),
+    onResult: (field, result) => this.applyImageResult(field, result),
+    onError: field => this.setImageSelection(field, { kind: 'keep' }),
+  })
+  protected readonly imageSlots = this.imageProcessor.state
+  protected readonly cropState = signal<VehicleImageCrop | null>(null)
+  protected readonly cropOpen = signal(false)
   protected readonly driverSearchText = signal('')
   protected readonly driverOptions = signal<readonly DriverRow[]>([])
   protected readonly selectedDriver = signal<DriverRow | null>(null)
@@ -474,22 +493,21 @@ export class VehicleEditor {
       this.vehicles.companyId() !== null &&
       this.vehicles.companyId() === this.drivers.companyId(),
   )
-  protected readonly imagePending = computed(() =>
-    [this.carImage(), this.carSmartCardImage(), this.carInsuranceImage(), this.carCardImage()].some(
-      selection => selection.kind === 'reading' || selection.kind === 'remove',
-    ),
+  protected readonly imagePending = computed(
+    () =>
+      Object.values(this.imageSelections).some(selection => {
+        const value = selection()
+        return value.kind === 'reading' || value.kind === 'remove'
+      }) || this.imageProcessor.pending(),
   )
   protected readonly dirty = computed(
     () =>
       this.vehicleForm().dirty() ||
       this.typeForm().dirty() ||
       (this.id() === null && this.selectedDriver() !== null) ||
-      [
-        this.carImage(),
-        this.carSmartCardImage(),
-        this.carInsuranceImage(),
-        this.carCardImage(),
-      ].some(selection => selection.kind === 'replace' || selection.kind === 'reading'),
+      Object.values(this.imageSelections).some(
+        selection => selection().kind === 'replace' || selection().kind === 'reading',
+      ),
   )
   protected readonly driverOptionId = (driver: DriverRow) => String(driver.id)
   protected readonly driverOptionLabel = (driver: DriverRow): BilingualText => ({
@@ -646,6 +664,54 @@ export class VehicleEditor {
       : this.text('saveFailed')
   }
 
+  protected selectImage(field: CarDocumentField, selection: UploadSelection) {
+    this.imageProcessor.release(field)
+    this.setImageSelection(field, selection)
+    this.imageProcessor.clearError(field)
+    if (selection.kind === 'replace') {
+      this.imageNames.update(names => ({
+        ...names,
+        [field]: selection.file.name.replace(/\.[^.]+$/, '') || field,
+      }))
+      this.cropState.set({
+        field,
+        source: selection.file.dataUrl,
+      })
+      this.cropOpen.set(true)
+      return
+    }
+    if (this.cropState()?.field === field) {
+      this.cropState.set(null)
+      this.cropOpen.set(false)
+    }
+  }
+
+  protected async applyCrop(selection: ImageCropSelection) {
+    const state = this.cropState()
+    if (!state) return
+    this.cropState.set(null)
+    this.imageProcessor.start(state.field, selection.source, selection.crop, {
+      maxBytes: this.imageMaxBytes,
+    })
+  }
+
+  protected cancelCrop() {
+    const state = this.cropState()
+    this.cropState.set(null)
+    this.cropOpen.set(false)
+    if (!state) return
+    this.imageProcessor.release(state.field)
+    this.setImageSelection(state.field, { kind: 'keep' })
+  }
+
+  protected imageSelection(field: CarDocumentField): UploadSelection {
+    return this.imageSelections[field]()
+  }
+
+  protected existingPreview(field: CarDocumentField): string | null {
+    return this.store.detail()?.[field] ?? null
+  }
+
   protected searchDrivers(value: string) {
     const query = value.trim()
     const request = ++this.driverSearchEpoch
@@ -783,22 +849,35 @@ export class VehicleEditor {
     })
   }
 
+  private setImageSelection(field: CarDocumentField, selection: UploadSelection) {
+    this.imageSelections[field].set(selection)
+  }
+
+  private applyImageResult(field: CarDocumentField, result: CroppedImage) {
+    this.setImageSelection(field, {
+      kind: 'replace',
+      file: {
+        name: this.imageNames()[field],
+        mime: result.mime,
+        size: result.size,
+        extension: result.extension,
+        dataUrl: result.dataUrl,
+      },
+    })
+  }
+
   private imagePayload(selection: UploadSelection): VehicleImagePayload | undefined {
     if (selection.kind !== 'replace') return undefined
     return { name: selection.file.name, ...transportImageUpload(selection.file) }
   }
 
   private imagePayloads(): Partial<Record<CarDocumentField, VehicleImagePayload>> {
-    const carImage = this.imagePayload(this.carImage())
-    const smartCardImage = this.imagePayload(this.carSmartCardImage())
-    const insuranceImage = this.imagePayload(this.carInsuranceImage())
-    const cardImage = this.imagePayload(this.carCardImage())
-    return {
-      ...(carImage ? { carImage } : {}),
-      ...(smartCardImage ? { carSmartCardImage: smartCardImage } : {}),
-      ...(insuranceImage ? { carInsuranceImage: insuranceImage } : {}),
-      ...(cardImage ? { carCardImage: cardImage } : {}),
+    const payloads: Partial<Record<CarDocumentField, VehicleImagePayload>> = {}
+    for (const field of this.imageFields) {
+      const payload = this.imagePayload(this.imageSelections[field.key]())
+      if (payload) payloads[field.key] = payload
     }
+    return payloads
   }
 
   private resetForm() {
@@ -808,10 +887,16 @@ export class VehicleEditor {
     this.driverError.set(false)
     this.driverSearchText.set('')
     this.driverOptions.set([])
-    this.carImage.set({ kind: 'keep' })
-    this.carSmartCardImage.set({ kind: 'keep' })
-    this.carInsuranceImage.set({ kind: 'keep' })
-    this.carCardImage.set({ kind: 'keep' })
+    for (const field of this.imageFields) {
+      this.imageSelections[field.key].set({ kind: 'keep' })
+    }
+    this.imageProcessor.releaseAll()
+    this.imageProcessor.clearError('carImage')
+    this.imageProcessor.clearError('carSmartCardImage')
+    this.imageProcessor.clearError('carInsuranceImage')
+    this.imageProcessor.clearError('carCardImage')
+    this.cropState.set(null)
+    this.cropOpen.set(false)
     this.pendingTypeModel.set(null)
     this.pendingTypeRevision.set(null)
     this.typeCreated.set(false)
