@@ -137,8 +137,6 @@ test('Direction route entry loads company routes, detail, ordered stations, and 
           name: 'اداری ثابت',
           entranceShiftTimeId: 10,
           returnShiftTimeId: 11,
-          entranceShiftTimeName: 'سرویس صبح',
-          returnShiftTimeName: 'سرویس عصر',
         },
       },
     })
@@ -161,7 +159,7 @@ test('Direction route entry loads company routes, detail, ordered stations, and 
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
 
   await page.goto('/client/2/direction')
   await expect(page.getByRole('heading', { name: /Routes|مسیرها/ })).toBeVisible()
@@ -182,6 +180,8 @@ test('Direction route entry loads company routes, detail, ordered stations, and 
   await expect(
     page.getByRole('heading', { name: /View \/ edit Line|مشاهده و ویرایش خط/ }),
   ).toBeVisible()
+  await expect(page.locator('dl')).toContainText('سرویس صبح · 07:30:00')
+  await expect(page.locator('dl')).toContainText('سرویس عصر · 18:30:00')
   await page.getByRole('button', { name: /View \/ edit Line|مشاهده و ویرایش خط/ }).click()
   await expect(page.locator('#line-name')).toHaveValue('اداری ثابت')
   await expect(page.locator('#line-outbound-time option', { hasText: 'سرویس صبح' })).toHaveCount(1)

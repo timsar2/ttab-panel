@@ -12,6 +12,7 @@ import { FormField, disabled, form, required, submit } from '@angular/forms/sign
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { SessionStore } from '@org/auth-data-access'
 import {
+  DepartureTimeDto,
   DepartureTimeId,
   DepartureTimesStore,
   departureClock,
@@ -32,6 +33,33 @@ interface LineFormModel {
 }
 
 const emptyLine: LineFormModel = { name: '', entranceShiftTimeId: '', returnShiftTimeId: '' }
+
+/** The Line detail endpoint only returns shift-time IDs, so names come from the shift-time lookup. */
+export function lineTimeLabels(items: readonly DepartureTimeDto[]): ReadonlyMap<number, string> {
+  const labels = new Map<number, string>()
+  for (const item of items) {
+    labels.set(
+      Number(item.id),
+      `${item.name} · ${departureClock(item.shiftTime) ?? item.shiftTime}`,
+    )
+  }
+  return labels
+}
+
+export function lineTimeLabel(
+  id: number | null,
+  name: string | null,
+  labels: ReadonlyMap<number, string>,
+  loading = false,
+): string {
+  if (id !== null) {
+    const resolved = labels.get(id)
+    if (resolved !== undefined) return resolved
+  }
+  if (name) return name
+  if (id === null) return '-'
+  return loading ? '-' : String(id)
+}
 
 @Component({
   selector: 'lib-line-editor',
@@ -111,11 +139,11 @@ const emptyLine: LineFormModel = { name: '', entranceShiftTimeId: '', returnShif
             </div>
             <div class="rounded-lg border p-4">
               <dt class="text-muted-foreground text-sm">{{ lineText(language(), 'outbound') }}</dt>
-              <dd class="mt-1 font-medium">{{ store.line()?.entranceShiftTimeName ?? '-' }}</dd>
+              <dd class="mt-1 font-medium">{{ outboundLabel() }}</dd>
             </div>
             <div class="rounded-lg border p-4">
               <dt class="text-muted-foreground text-sm">{{ lineText(language(), 'return') }}</dt>
-              <dd class="mt-1 font-medium">{{ store.line()?.returnShiftTimeName ?? '-' }}</dd>
+              <dd class="mt-1 font-medium">{{ returnLabel() }}</dd>
             </div>
           </dl>
         } @else {
@@ -246,6 +274,10 @@ export class LineEditor {
   })
   protected readonly editing = signal(false)
   protected readonly leaveOpen = signal(false)
+  /** The Line detail endpoint only carries the shift-time IDs, so names come from the shift-time lookup. */
+  protected readonly timeLabels = computed(() =>
+    lineTimeLabels(this.departureStore.list()?.items ?? []),
+  )
   protected readonly timeOptions = computed(() => {
     const options = this.departureStore.lookupOptions().map(option => ({
       value: String(option.value),
@@ -264,6 +296,24 @@ export class LineEditor {
       })
     }
     return options
+  })
+  protected readonly outboundLabel = computed(() => {
+    const line = this.store.line()
+    return lineTimeLabel(
+      line?.entranceShiftTimeId ?? null,
+      line?.entranceShiftTimeName ?? null,
+      this.timeLabels(),
+      this.departureStore.loading(),
+    )
+  })
+  protected readonly returnLabel = computed(() => {
+    const line = this.store.line()
+    return lineTimeLabel(
+      line?.returnShiftTimeId ?? null,
+      line?.returnShiftTimeName ?? null,
+      this.timeLabels(),
+      this.departureStore.loading(),
+    )
   })
   protected readonly companyId = this.lineApi.companyId
   protected readonly backToDirection = computed(() => {

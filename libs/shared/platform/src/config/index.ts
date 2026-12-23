@@ -29,8 +29,8 @@ export const developmentEnvironment = {
   baseUrl: PLATFORM_DEV_BASE_URL,
   apiUrl: PLATFORM_DEV_API_URL,
   baseUrlNeshan: 'https://api.neshan.org',
-  neshanServiceApiKey: 'service.287e03a9ce1a44eab859a6c923e632f9',
-  neshanMapApiKey: 'web.9d0587a11be14a61851377bd3e739fee',
+  neshanServiceApiKey: 'service.f8c77b8ed8204dae953039b55551d941',
+  neshanMapApiKey: 'web.29c7e68cdac54c59b4c9f9d14af74e71',
 } as const satisfies DevelopmentEnvironment
 
 export const productionEnvironment = {
