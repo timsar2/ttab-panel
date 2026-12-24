@@ -1,5 +1,6 @@
 export * from './platform-app'
 export * from './portal-routes'
+export * from './service-worker'
 export * from './route-context'
 export * from './preferences.store'
 export * from './app-directionality'

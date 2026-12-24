@@ -1,5 +1,5 @@
 import { ApplicationConfig, isDevMode } from '@angular/core'
-import { providePlatformApp } from '@org/platform'
+import { providePlatformApp, provideServiceWorkerUpdates } from '@org/platform'
 import { appRoutes } from './app.routes'
 import { panelConfig } from './panel.config'
 import { provideServiceWorker } from '@angular/service-worker'
@@ -19,7 +19,9 @@ export const appConfig: ApplicationConfig = {
     }),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      registrationStrategy: 'registerImmediately',
+      updateViaCache: 'none',
     }),
+    provideServiceWorkerUpdates(),
   ],
 }

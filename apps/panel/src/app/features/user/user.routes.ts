@@ -35,6 +35,11 @@ export function createPanelUserRoutes(): Routes {
     data: { breadcrumb: 'User Management' },
     children: [
       {
+        path: 'add',
+        data: { breadcrumb: null },
+        loadComponent: () => import('@org/panel-users').then(m => m.UserCreateSpecificPage),
+      },
+      {
         path: '',
         data: { breadcrumb: null },
         loadComponent: () => import('@org/panel-users').then(m => m.UserManagementPage),

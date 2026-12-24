@@ -133,15 +133,15 @@ describe('panel user routes', () => {
     return register
   }
 
-  it('links the management register action to the nested add route', async () => {
+  it('links the management register action to the dedicated management add route', async () => {
     const { harness, http } = await setup('/client/7/users/management')
     http.expectOne('/api/users/search-direct').flush(page([]))
     harness.detectChanges()
 
-    expect(registerLink(harness).getAttribute('href')).toBe('/client/7/users/add')
+    expect(registerLink(harness).getAttribute('href')).toBe('/client/7/users/management/add')
   })
 
-  it('links the plain users list register action to the same add route', async () => {
+  it('links the plain users list register action to the company add route', async () => {
     const { harness, http } = await setup('/client/7/users')
     http.expectOne('/api/users/search').flush(page([]))
     harness.detectChanges()
@@ -149,12 +149,51 @@ describe('panel user routes', () => {
     expect(registerLink(harness).getAttribute('href')).toBe('/client/7/users/add')
   })
 
-  it('navigates from the management register action to the add page', async () => {
+  it('omits role assignment from the regular company user create page', async () => {
+    const { harness, http } = await setup('/client/7/users/add')
+    harness.detectChanges()
+    http.match('/api/states').forEach(request => request.flush({ result: [] }))
+    harness.detectChanges()
+
+    const root = harness.routeNativeElement
+    expect(root?.querySelector('h1')?.textContent).toContain('Register user')
+    // The regular create page registers a plain company user: no role selection at all.
+    expect(root?.querySelector('#user-role')).toBeNull()
+    expect(root?.querySelector('#specific-user-role')).toBeNull()
+  })
+
+  it('opens the dedicated specific-user page from the management register action', async () => {
     const { harness, http } = await setup('/client/7/users/management')
     http.expectOne('/api/users/search-direct').flush(page([]))
     harness.detectChanges()
 
     registerLink(harness).click()
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/client/7/users/add'))
+    await vi.waitFor(() =>
+      expect(TestBed.inject(Router).url).toBe('/client/7/users/management/add'),
+    )
+    harness.detectChanges()
+    http.expectOne('/api/roles').flush([])
+    http.expectOne('/api/companys/search').flush({
+      code: '2000',
+      massage: null,
+      result: {
+        list: [],
+        pagination: {
+          currentPage: 1,
+          pageSize: 50,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+    })
+    harness.detectChanges()
+
+    // The specific-user page is a distinct page that always offers role assignment.
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Register specific user',
+    )
+    expect(harness.routeNativeElement?.querySelector('#specific-user-role')).toBeTruthy()
   })
 })

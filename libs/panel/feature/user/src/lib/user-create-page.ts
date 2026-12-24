@@ -1,11 +1,4 @@
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { FormField, form } from '@angular/forms/signals'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
@@ -22,8 +15,6 @@ import {
   createUser,
   userHttp,
   userProfileImagePayload,
-  userRoleList,
-  Role,
 } from './users.routes'
 
 interface UserDraft {
@@ -38,7 +29,6 @@ interface UserDraft {
   postalCode: string
   lat: number | null
   lng: number | null
-  roleId: string
 }
 
 const emptyDraft: UserDraft = {
@@ -53,7 +43,6 @@ const emptyDraft: UserDraft = {
   postalCode: '',
   lat: null,
   lng: null,
-  roleId: '',
 }
 
 @Component({
@@ -111,20 +100,6 @@ const emptyDraft: UserDraft = {
             (cityIdChange)="setCityId($event)"
             (coordinateChange)="setCoordinate($event)"
           />
-          <div hlmField>
-            <label hlmFieldLabel for="user-role">{{ label('roleId') }}</label>
-            <select
-              id="user-role"
-              [value]="draft().roleId"
-              (change)="setRoleId($any($event.target).value)"
-              [disabled]="saving() || !canManage() || roles().length === 0"
-            >
-              <option value="">{{ rtl() ? 'انتخاب نقش' : 'Select role' }}</option>
-              @for (role of roles(); track role.id) {
-                <option [value]="role.id">{{ role.name }}</option>
-              }
-            </select>
-          </div>
           @for (field of numberFields; track field) {
             <div hlmField>
               <label hlmFieldLabel [for]="field">{{ label(field) }}</label>
@@ -203,32 +178,10 @@ export class UserCreatePage {
     'address',
   ]
   protected readonly numberFields: readonly never[] = []
-  protected readonly roles = signal<readonly Role[]>([])
-  protected readonly roleError = signal<string | null>(null)
   protected readonly coordinate = computed(() => {
     const { lat, lng } = this.draft()
     return lat === null || lng === null ? null : { lat, lng }
   })
-
-  constructor() {
-    afterNextRender(() => {
-      void this.loadRoles()
-    })
-  }
-
-  protected async loadRoles(): Promise<void> {
-    this.roleError.set(null)
-    try {
-      const response = await firstValueFrom(userRoleList(this.http, this.config))
-      this.roles.set([...response])
-    } catch {
-      this.roleError.set(this.rtl() ? 'بارگذاری نقش‌ها ناموفق بود.' : 'Could not load roles.')
-    }
-  }
-
-  protected setRoleId(value: string): void {
-    this.draft.update(draft => ({ ...draft, roleId: value }))
-  }
 
   protected label(key: keyof UserDraft | 'location' | 'provinceId') {
     const labels = this.rtl()
@@ -243,7 +196,6 @@ export class UserCreatePage {
           provinceId: 'استان',
           address: 'نشانی',
           postalCode: 'کد پستی',
-          roleId: 'نقش',
           location: 'موقعیت مکانی',
           lat: 'عرض جغرافیایی',
           lng: 'طول جغرافیایی',
@@ -259,7 +211,6 @@ export class UserCreatePage {
           provinceId: 'Province',
           address: 'Address',
           postalCode: 'Postal code',
-          roleId: 'Role',
           location: 'Location',
           lat: 'Latitude',
           lng: 'Longitude',
@@ -294,7 +245,6 @@ export class UserCreatePage {
       const profileImage = userProfileImagePayload(this.image())
       const payload: SetUserPayload = {
         companyId,
-        roleId: draft.roleId || undefined,
         mobileNumber: draft.mobileNumber.trim(),
         phoneNumber: draft.phoneNumber.trim() || null,
         firstName: draft.firstName.trim() || null,
