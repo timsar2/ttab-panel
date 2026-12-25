@@ -75,16 +75,24 @@ describe('company editor public routes', () => {
     element.dispatchEvent(new Event('input', { bubbles: true }))
     harness.detectChanges()
   }
+  async function settle(harness: RouterTestingHarness) {
+    harness.detectChanges()
+    await harness.fixture.whenStable()
+    harness.detectChanges()
+  }
   it.each([
     { path: 'companies', api: '/api/v1' },
     { path: 'organisations', api: '/other/v1' },
   ])('creates through a different mount/API configuration at $path', async ({ path, api }) => {
     const { harness, http } = await setup(path, api, 'new')
     http.expectOne(`${api}/companys/types`).flush(envelope([{ id: 1, name: 'Type' }]))
+    await settle(harness)
+    // The reusable location field loads the province lookups once the form is rendered.
     http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
-    await harness.fixture.whenStable()
+    await settle(harness)
     expect(harness.routeNativeElement?.querySelector('form')?.hasAttribute('novalidate')).toBe(true)
     input(harness, 'company-name', 'Created')
+    input(harness, 'company-tenant-name', 'acme')
     const type = harness.routeNativeElement?.querySelector<HTMLSelectElement>(
       'select#company-type',
     ) as HTMLSelectElement
@@ -99,6 +107,7 @@ describe('company editor public routes', () => {
       expect(request.request.body).toMatchObject({
         id: null,
         name: 'Created',
+        tenantName: 'acme',
         companyTypeId: 1,
         cityId: null,
         coordinate: null,
@@ -125,14 +134,15 @@ describe('company editor public routes', () => {
   it('hydrates zero coordinates and makes server name validation visible without losing draft', async () => {
     const { harness, http } = await setup('companies', '/api/v1', '2/edit')
     http.expectOne('/api/v1/companys/types').flush(envelope([{ id: 1, name: 'Type' }]))
-    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
     http.expectOne('/api/v1/companys/2').flush(envelope(original))
-    http.expectOne('/geo/states/Cities').flush(envelope([{ id: 7, name: 'City' }]))
-    await harness.fixture.whenStable()
+    await settle(harness)
+    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
+    await settle(harness)
+    http.expectOne('/geo/states/cities').flush(envelope([{ id: 7, name: 'City' }]))
+    await settle(harness)
     expect(
-      harness.routeNativeElement?.querySelector<HTMLInputElement>('#company-location-latitude')
-        ?.value,
-    ).toBe('0')
+      harness.routeNativeElement?.querySelector<HTMLInputElement>('#company-location')?.value,
+    ).toBe('0, 0')
     input(harness, 'company-name', 'Rejected')
     harness.routeNativeElement
       ?.querySelector('form')
@@ -165,9 +175,8 @@ describe('company editor public routes', () => {
   it('shows an already-deleted company as missing instead of switching into create mode', async () => {
     const { harness, http } = await setup('companies', '/api/v1', '2/edit')
     http.expectOne('/api/v1/companys/types').flush(envelope([{ id: 1, name: 'Type' }]))
-    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
     http.expectOne('/api/v1/companys/2').flush(envelope(null))
-    await harness.fixture.whenStable()
+    await settle(harness)
     expect(harness.routeNativeElement?.textContent).toContain('Company not found.')
     expect(harness.routeNativeElement?.querySelector('form')).toBeNull()
     http.expectNone(() => true)
@@ -175,10 +184,12 @@ describe('company editor public routes', () => {
   it('protects image-only drafts and resets accepted media while clearing stale image feedback', async () => {
     const { harness, http } = await setup('companies', '/api/v1', '2/edit', true, 100)
     http.expectOne('/api/v1/companys/types').flush(envelope([{ id: 1, name: 'Type' }]))
-    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
     http.expectOne('/api/v1/companys/2').flush(envelope(original))
-    http.expectOne('/geo/states/Cities').flush(envelope([{ id: 7, name: 'City' }]))
-    await harness.fixture.whenStable()
+    await settle(harness)
+    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
+    await settle(harness)
+    http.expectOne('/geo/states/cities').flush(envelope([{ id: 7, name: 'City' }]))
+    await settle(harness)
     const upload = harness.routeDebugElement?.query(By.directive(FileUploadControl))
       ?.componentInstance as FileUploadControl
     expect(upload).toBeTruthy()
@@ -250,10 +261,12 @@ describe('company editor public routes', () => {
   it('waits for an unchanged in-flight save instead of canceling it on navigation', async () => {
     const { harness, http } = await setup('companies', '/api/v1', '2/edit')
     http.expectOne('/api/v1/companys/types').flush(envelope([{ id: 1, name: 'Type' }]))
-    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
     http.expectOne('/api/v1/companys/2').flush(envelope(original))
-    http.expectOne('/geo/states/Cities').flush(envelope([{ id: 7, name: 'City' }]))
-    await harness.fixture.whenStable()
+    await settle(harness)
+    http.expectOne('/geo/states').flush(envelope([{ id: 3, name: 'Province' }]))
+    await settle(harness)
+    http.expectOne('/geo/states/cities').flush(envelope([{ id: 7, name: 'City' }]))
+    await settle(harness)
     harness.routeNativeElement
       ?.querySelector('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))

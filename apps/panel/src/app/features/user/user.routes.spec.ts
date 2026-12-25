@@ -260,6 +260,8 @@ describe('panel user routes', () => {
       password: 'S3cret-pass!',
       confirmPassword: 'S3cret-pass!',
       mobileNumber: '09198420490',
+      // The company is taken from the client/:companyId route parameter.
+      companyId: 7,
     })
     request.flush({ result: { id: 1, userId: 'user-guid' } })
   })
@@ -326,6 +328,7 @@ describe('panel user routes', () => {
       email: 'gilaki@root.com',
       mobileNumber: null,
       coordinate: null,
+      companyId: 7,
     })
     request.flush({ result: { id: 2, userId: 'user-guid' } })
   })

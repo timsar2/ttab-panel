@@ -38,7 +38,7 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
     }),
   )
   const provinceRequests: number[] = []
-  await page.route('**/api/states/Cities', route => {
+  await page.route(/\/api\/states\/cities$/i, route => {
     const province = route.request().postDataJSON().provinceId
     provinceRequests.push(province)
     return route.fulfill({
@@ -107,25 +107,23 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   await expect(page.getByRole('textbox', { name: 'Company name', exact: true })).toHaveValue(
     'Existing company',
   )
-  await expect(page.getByRole('textbox', { name: 'Latitude', exact: true })).toHaveValue('0')
-  await expect(page.getByRole('textbox', { name: 'Longitude', exact: true })).toHaveValue('0')
-  await expect(page.getByRole('combobox', { name: 'City', exact: true })).toHaveValue('7')
+  // The reusable location field owns the province, city and coordinate inputs.
+  await expect(page.locator('#company-location')).toHaveValue('0, 0')
+  await expect(page.locator('#company-city')).toHaveValue('7')
   for (const direction of ['rtl', 'ltr']) {
     await page.evaluate(dir => document.documentElement.setAttribute('dir', dir), direction)
     await page.setViewportSize({ width: 375, height: 812 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    for (const label of ['Company type', 'Province', 'City']) {
-      expect(
-        (await page.getByRole('combobox', { name: label, exact: true }).boundingBox())?.height,
-      ).toBeGreaterThanOrEqual(44)
+    for (const id of ['company-type', 'company-province', 'company-city']) {
+      expect((await page.locator(`#${id}`).boundingBox())?.height).toBeGreaterThanOrEqual(44)
     }
-    expect(
-      (await page.getByRole('textbox', { name: 'Latitude', exact: true }).boundingBox())?.height,
-    ).toBeGreaterThanOrEqual(44)
+    expect((await page.locator('#company-location').boundingBox())?.height).toBeGreaterThanOrEqual(
+      44,
+    )
   }
-  await page.getByRole('combobox', { name: 'Province', exact: true }).selectOption('4')
-  await expect(page.getByRole('combobox', { name: 'City', exact: true })).toHaveValue('')
-  await page.getByRole('combobox', { name: 'City', exact: true }).selectOption('8')
+  await page.locator('#company-province').selectOption('4')
+  await expect(page.locator('#company-city')).toHaveValue('')
+  await page.locator('#company-city').selectOption('8')
   expect(provinceRequests).toContain(4)
   await page.getByRole('link', { name: 'Back to companies', exact: true }).click()
   await expect(
@@ -148,7 +146,7 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Back to companies', exact: true })).toBeFocused()
   await expect(page).toHaveURL(/\/companies\/2\/edit$/)
-  await expect(page.getByRole('combobox', { name: 'City', exact: true })).toHaveValue('8')
+  await expect(page.locator('#company-city')).toHaveValue('8')
   const logo = page.getByLabel('Company logo', { exact: true })
   await expect(
     page.locator('lib-file-upload').getByRole('button', { name: 'Remove', exact: true }),
@@ -224,21 +222,22 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   await expect(page).toHaveURL(/\/companies\/new$/)
   await page.getByRole('button', { name: 'Save company', exact: true }).click()
   await expect(page.getByText('Company name is required.', { exact: true })).toBeVisible()
+  await expect(page.getByText('A tenant name is required.', { exact: true })).toBeVisible()
   expect(saves).toBe(2)
   await page.getByRole('textbox', { name: 'Company name', exact: true }).fill('Created company')
+  // A new company is created together with its tenant, so the tenant name is required.
+  await page.locator('#company-tenant-name').fill('createdcompany')
   await page.getByRole('combobox', { name: 'Company type', exact: true }).selectOption('1')
-  await page.getByRole('combobox', { name: 'Province', exact: true }).selectOption('3')
-  await page.getByRole('combobox', { name: 'City', exact: true }).selectOption('7')
-  await page.getByRole('textbox', { name: 'Latitude', exact: true }).fill('0')
-  await page.getByRole('textbox', { name: 'Longitude', exact: true }).fill('0')
-  await page.getByRole('textbox', { name: 'Longitude', exact: true }).press('Enter')
+  await page.locator('#company-province').selectOption('3')
+  await page.locator('#company-city').selectOption('7')
   await expect.poll(() => saves).toBe(3)
   expect(submitted[2]).toMatchObject({
     id: null,
     name: 'Created company',
+    tenantName: 'createdcompany',
     companyTypeId: 1,
     cityId: 7,
-    coordinate: { lat: 0, lng: 0, srid: 4326 },
+    coordinate: null,
     companyLogo: null,
   })
   releaseSave?.()

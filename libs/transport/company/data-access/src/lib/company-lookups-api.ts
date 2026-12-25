@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, inject, makeEnvironmentProviders } from '@angular/core'
+import { Injectable, inject, makeEnvironmentProviders } from '@angular/core'
 import {
   TransportError,
   TransportHttp,
@@ -6,19 +6,14 @@ import {
   transportRecord,
   unwrapTransport,
 } from '@org/transport-http'
-import { companyReference } from './company-write.models'
 
 export interface CompanyLookup {
   readonly id: number
   readonly name: string
 }
-const GEOGRAPHY_API_URL = new InjectionToken<string>('COMPANY_GEOGRAPHY_API_URL')
 
-export function provideCompanyLookups(config: { geographyApiUrl: string }) {
-  return makeEnvironmentProviders([
-    { provide: GEOGRAPHY_API_URL, useValue: config.geographyApiUrl },
-    CompanyLookupsApi,
-  ])
+export function provideCompanyLookups() {
+  return makeEnvironmentProviders([CompanyLookupsApi])
 }
 
 function decodeLookups(value: unknown, maximum = 32767): readonly CompanyLookup[] {
@@ -40,29 +35,10 @@ function decodeLookups(value: unknown, maximum = 32767): readonly CompanyLookup[
 @Injectable()
 export class CompanyLookupsApi {
   private readonly http = inject(TransportHttp)
-  private readonly geographyApiUrl = inject(GEOGRAPHY_API_URL)
 
   types() {
     return this.http.request('GET', 'companys/types', value =>
       unwrapTransport(value, result => decodeLookups(result, 255)),
-    )
-  }
-  provinces() {
-    return this.http.request(
-      'GET',
-      'states',
-      value => unwrapTransport(value, decodeLookups),
-      undefined,
-      { apiUrl: this.geographyApiUrl },
-    )
-  }
-  cities(provinceId: string, name = '') {
-    return this.http.request(
-      'POST',
-      'states/Cities',
-      value => unwrapTransport(value, decodeLookups),
-      { provinceId: companyReference(provinceId), name: name.trim() || null },
-      { apiUrl: this.geographyApiUrl },
     )
   }
 }

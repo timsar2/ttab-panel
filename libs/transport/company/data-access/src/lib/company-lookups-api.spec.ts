@@ -41,7 +41,7 @@ describe('company editor reads and mutations', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTransportHttp({ apiUrl: '/versioned/api/v1' }),
-        provideCompanyLookups({ geographyApiUrl: '/separate/api' }),
+        provideCompanyLookups(),
         CompanyApi,
         CompanyEditorStore,
         {
@@ -57,31 +57,15 @@ describe('company editor reads and mutations', () => {
     const store = TestBed.inject(CompanyEditorStore)
     store.load(2)
     http.expectOne('/versioned/api/v1/companys/types').flush(envelope([{ id: 1, name: 'Type' }]))
-    http.expectOne('/separate/api/states').flush(envelope([{ id: 3, name: 'Province' }]))
     http.expectOne('/versioned/api/v1/companys/2').flush(envelope(original))
-    const cities = http.expectOne('/separate/api/states/Cities')
-    expect(cities.request.body).toEqual({ provinceId: 3, name: null })
-    cities.flush(envelope([{ id: 7, name: 'City' }]))
     return store
   }
-  it('loads full edit detail with separately configured version-neutral geography', () => {
+  it('loads full edit detail without leaving the geography lookups to the store', () => {
     const store = loaded()
     expect(store.status()).toBe('ready')
     expect(store.original()?.lat).toBe(0)
-    expect(store.cityProvinceId()).toBe('3')
-    expect(store.cities()).toEqual([{ id: 7, name: 'City' }])
-  })
-  it('cancels dependent city lookups and clears options on rapid parent changes', () => {
-    const store = loaded()
-    store.loadCities('4')
-    const previous = http.expectOne('/separate/api/states/Cities')
-    store.loadCities('5')
-    expect(previous.cancelled).toBe(true)
-    expect(store.cities()).toEqual([])
-    http.expectOne('/separate/api/states/Cities').flush(envelope([{ id: 9, name: 'Newest city' }]))
-    expect(store.cities()).toEqual([{ id: 9, name: 'Newest city' }])
-    store.loadCities('')
-    expect(store.cities()).toEqual([])
+    expect(store.types()).toEqual([{ id: 1, name: 'Type' }])
+    // The reusable location field owns the province and city lookups.
     http.expectNone(() => true)
   })
   it('uses full POST, retains zero coordinates/logo, prevents duplicate saves and does not change workspace', () => {
@@ -120,8 +104,8 @@ describe('company editor reads and mutations', () => {
   it('clears loaded detail, drafts revision and pending requests on identity loss', () => {
     const store = loaded()
     const revision = store.revision()
-    store.loadCities('4')
-    const pending = http.expectOne('/separate/api/states/Cities')
+    store.save(companyDraft(original))
+    const pending = http.expectOne('/versioned/api/v1/companys')
     changes.next(1)
     expect(pending.cancelled).toBe(true)
     expect(store.original()).toBeNull()

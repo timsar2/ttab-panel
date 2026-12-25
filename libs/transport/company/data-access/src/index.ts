@@ -9,6 +9,7 @@ export {
   companyReference,
   companyLogoUpload,
   COMPANY_LOGO_FILE_TYPES,
+  COMPANY_TENANT_NAME_MAX_LENGTH,
 } from './lib/company-write.models'
 export type { CompanyDraft, CompanyWrite, CompanyLogoUpload } from './lib/company-write.models'
 export { CompanyLookupsApi, provideCompanyLookups } from './lib/company-lookups-api'

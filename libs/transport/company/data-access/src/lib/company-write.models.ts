@@ -9,6 +9,7 @@ import { CompanyDetail } from './company.models'
 
 export interface CompanyDraft {
   name: string
+  tenantName: string
   companyTypeId: string
   provinceId: string
   cityId: string
@@ -25,6 +26,8 @@ export interface CompanyDraft {
 export interface CompanyWrite {
   readonly id: number | null
   readonly name: string
+  /** Short name of the tenant that is created together with a new company. */
+  readonly tenantName: string | null
   readonly companyTypeId: number
   readonly cityId: number | null
   readonly address: string | null
@@ -41,9 +44,16 @@ export type CompanyLogoUpload = TransportImageUpload
 export { companyCoordinate, companyLogoUpload }
 export { TRANSPORT_IMAGE_FILE_TYPES as COMPANY_LOGO_FILE_TYPES } from '@org/transport-http'
 
+/** A tenant name is a short identifier and only accepts English alphanumeric characters. */
+const TENANT_NAME_PATTERN = /^[a-zA-Z0-9]+$/
+
+/** The tenant id column holds 64 characters, so the tenant name has to fit as well. */
+export const COMPANY_TENANT_NAME_MAX_LENGTH = 64
+
 export function companyDraft(detail: CompanyDetail | null): CompanyDraft {
   return {
     name: detail?.name ?? '',
+    tenantName: '',
     companyTypeId: detail?.companyTypeId?.toString() ?? '',
     provinceId: detail?.provinceId?.toString() ?? '',
     cityId: detail?.cityId?.toString() ?? '',
@@ -86,6 +96,24 @@ export function companyWrite(
     : null
   const name = draft.name.trim()
   if (!name) throw new TransportError('validation', 0, 'Company name is required.')
+  const tenantName = draft.tenantName.trim()
+  if (!original) {
+    // A new company is created together with its tenant, so the tenant needs a short name.
+    if (!tenantName)
+      throw new TransportError('validation', 0, 'A tenant name is required for a new company.')
+    if (tenantName.length > COMPANY_TENANT_NAME_MAX_LENGTH)
+      throw new TransportError(
+        'validation',
+        0,
+        `The tenant name must not be longer than ${COMPANY_TENANT_NAME_MAX_LENGTH} characters.`,
+      )
+    if (!TENANT_NAME_PATTERN.test(tenantName))
+      throw new TransportError(
+        'validation',
+        0,
+        'The tenant name must only contain English letters and digits.',
+      )
+  }
   const latitude = draft.latitude.trim()
   const longitude = draft.longitude.trim()
   const cityId = draft.cityId ? companyReference(draft.cityId) : null
@@ -107,6 +135,7 @@ export function companyWrite(
   return {
     id: original ? transportInteger(original.id, 1, 32767) : null,
     name,
+    tenantName: original ? null : tenantName,
     companyTypeId: companyReference(draft.companyTypeId),
     cityId,
     address: nullable(draft.address),

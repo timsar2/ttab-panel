@@ -17,17 +17,20 @@ import {
   CompanyDraft,
   CompanyEditorStore,
   COMPANY_LOGO_FILE_TYPES,
+  COMPANY_TENANT_NAME_MAX_LENGTH,
   companyCoordinate,
   companyDraft,
   companyReference,
 } from '@org/transport-company-data-access'
 import {
   ConfirmDialog,
-  CoordinateFields,
   FileUploadControl,
+  LocationFields,
   LookupSelect,
   SignalInput,
   UploadSelection,
+  textForLanguage,
+  type BilingualText,
 } from '@org/ui-forms'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
@@ -41,8 +44,8 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
     FormField,
     RouterLink,
     ConfirmDialog,
-    CoordinateFields,
     FileUploadControl,
+    LocationFields,
     LookupSelect,
     SignalInput,
     HlmButton,
@@ -132,30 +135,30 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
               </hlm-field-error>
             }
           </div>
+          @if (companyId() === null) {
+            <div hlmField>
+              <label hlmFieldLabel for="company-tenant-name">{{ tenantNameLabel() }}</label>
+              <input
+                libSignalInput
+                id="company-tenant-name"
+                class="min-h-11"
+                [formField]="editorForm.tenantName"
+              />
+              @if (editorForm.tenantName().touched() && editorForm.tenantName().invalid()) {
+                <hlm-field-error [forceShow]="true">
+                  @for (error of editorForm.tenantName().errors(); track $index) {
+                    <div>{{ error.message }}</div>
+                  }
+                </hlm-field-error>
+              }
+            </div>
+          }
           <lib-lookup-select
             id="company-type"
             [language]="language()"
             label="Company type"
             [field]="editorForm.companyTypeId"
             [options]="typeOptions()"
-          />
-          <lib-lookup-select
-            id="company-province"
-            [language]="language()"
-            label="Province"
-            [field]="editorForm.provinceId"
-            [options]="provinceOptions()"
-          />
-          <lib-lookup-select
-            id="company-city"
-            [language]="language()"
-            label="City"
-            [field]="editorForm.cityId"
-            [options]="cityOptions()"
-            [disabled]="!draft().provinceId"
-            [loading]="store.citiesLoading()"
-            [error]="store.citiesError()?.message ?? null"
-            (retry)="store.loadCities(draft().provinceId)"
           />
           <div hlmField>
             <label hlmFieldLabel for="company-address">Address</label
@@ -214,12 +217,20 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
               [formField]="editorForm.description"
             />
           </div>
-          <lib-coordinate-fields
+          <lib-location-fields
             class="sm:col-span-2"
-            idPrefix="company-location"
+            idPrefix="company"
+            [apiUrl]="geographyApiUrl()"
             [language]="language()"
-            [latitude]="editorForm.latitude"
-            [longitude]="editorForm.longitude"
+            [provinceId]="draft().provinceId"
+            [cityId]="draft().cityId"
+            [coordinate]="coordinate()"
+            [resetKey]="store.revision()"
+            [disabled]="store.saving()"
+            [mapApiKey]="config.neshanMapApiKey ?? null"
+            [mapServiceApiKey]="config.neshanServiceApiKey ?? null"
+            (cityIdChange)="setCityId($event)"
+            (coordinateChange)="setCoordinate($event)"
           />
           @if (config.editor?.maxLogoBytes; as maximum) {
             <lib-file-upload
@@ -250,7 +261,7 @@ import { COMPANY_FEATURE, COMPANY_LANGUAGE } from './company.routes'
               hlmBtn
               class="min-h-11"
               type="submit"
-              [disabled]="store.saving() || store.citiesLoading() || logoBlocked()"
+              [disabled]="store.saving() || logoBlocked()"
             >
               {{ store.saving() ? 'Saving...' : 'Save company' }}
             </button>
@@ -301,6 +312,7 @@ export class CompanyEditor {
   protected readonly serverErrors = computed(() => {
     const fields: Record<string, { key: keyof CompanyDraft; id: string; label: string }> = {
       name: { key: 'name', id: 'company-name', label: 'Company name' },
+      tenantname: { key: 'tenantName', id: 'company-tenant-name', label: 'Tenant name' },
       companytypeid: { key: 'companyTypeId', id: 'company-type', label: 'Company type' },
       cityid: { key: 'cityId', id: 'company-city', label: 'City' },
       address: { key: 'address', id: 'company-address', label: 'Address' },
@@ -309,8 +321,8 @@ export class CompanyEditor {
       phonenumber: { key: 'phoneNumber', id: 'company-phone', label: 'Phone number' },
       faxnumber: { key: 'faxNumber', id: 'company-fax', label: 'Fax number' },
       description: { key: 'description', id: 'company-description', label: 'Description' },
-      'coordinate.lat': { key: 'latitude', id: 'company-location-latitude', label: 'Latitude' },
-      'coordinate.lng': { key: 'longitude', id: 'company-location-longitude', label: 'Longitude' },
+      'coordinate.lat': { key: 'latitude', id: 'company-location', label: 'Latitude' },
+      'coordinate.lng': { key: 'longitude', id: 'company-location', label: 'Longitude' },
     }
     const submitted = this.submitted()
     const draft = this.draft()
@@ -331,6 +343,7 @@ export class CompanyEditor {
     required(path.companyTypeId, { message: 'Choose a company type.' })
     for (const key of [
       'name',
+      'tenantName',
       'companyTypeId',
       'cityId',
       'address',
@@ -359,6 +372,28 @@ export class CompanyEditor {
         ? null
         : { kind: 'lookup', message: 'Choose a current company type.' }
     })
+    // A tenant is created together with a new company, so the short tenant name is required
+    // for a new company and only accepts English alphanumeric characters.
+    validate(path.tenantName, ({ value }) => {
+      const tenantName = value().trim()
+      if (!tenantName) {
+        return this.companyId() === null
+          ? { kind: 'required', message: 'A tenant name is required.' }
+          : null
+      }
+      if (tenantName.length > this.tenantNameMaxLength) {
+        return {
+          kind: 'length',
+          message: `The tenant name must not be longer than ${this.tenantNameMaxLength} characters.`,
+        }
+      }
+      return /^[a-zA-Z0-9]+$/.test(tenantName)
+        ? null
+        : {
+            kind: 'format',
+            message: 'The tenant name must only contain English letters and digits.',
+          }
+    })
     validate(path.latitude, ({ value, valueOf }) =>
       this.coordinateError(value(), valueOf(path.longitude), -90, 90),
     )
@@ -369,13 +404,25 @@ export class CompanyEditor {
   protected readonly typeOptions = computed(() =>
     this.store.types().map(item => ({ value: String(item.id), label: item.name })),
   )
-  protected readonly provinceOptions = computed(() =>
-    this.store.provinces().map(item => ({ value: String(item.id), label: item.name })),
+  protected readonly geographyApiUrl = computed(
+    () => this.config.editor?.geographyApiUrl ?? this.config.apiUrl,
   )
-  protected readonly cityOptions = computed(() =>
-    this.store.cities().map(item => ({ value: String(item.id), label: item.name })),
+  protected readonly coordinate = computed(() => {
+    const { latitude, longitude } = this.draft()
+    if (!latitude.trim() || !longitude.trim()) return null
+    const lat = Number(latitude)
+    const lng = Number(longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+    return { lat, lng }
+  })
+  private readonly tenantNameCopy: BilingualText = {
+    en: 'Short name',
+    fa: 'نام اختصاری شرکت/مجموعه',
+  }
+  protected readonly tenantNameMaxLength = COMPANY_TENANT_NAME_MAX_LENGTH
+  protected readonly tenantNameLabel = computed(() =>
+    textForLanguage(this.tenantNameCopy, this.language()),
   )
-  private readonly province = computed(() => this.draft().provinceId)
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -386,7 +433,6 @@ export class CompanyEditor {
       this.submittedLogo.set(null)
     })
     let lastRevision = -1
-    let lastProvince = ''
     effect(() => {
       const id = this.companyId()
       const allowed = this.canWrite()
@@ -400,23 +446,11 @@ export class CompanyEditor {
       if (revision === lastRevision) return
       lastRevision = revision
       const model = companyDraft(this.store.original())
-      lastProvince = model.provinceId
       this.draft.set(model)
       this.logo.set({ kind: 'keep' })
       this.submittedLogo.set(null)
       this.submitted.set(null)
       this.editorForm().reset()
-      if (this.store.cityProvinceId() !== model.provinceId)
-        untracked(() => this.store.loadCities(model.provinceId))
-    })
-    effect(() => {
-      const province = this.province()
-      if (province === lastProvince) return
-      lastProvince = province
-      untracked(() => {
-        this.draft.update(draft => ({ ...draft, cityId: '' }))
-        this.store.loadCities(province)
-      })
     })
     effect(() => {
       if (this.store.saved() && !this.store.saving())
@@ -424,6 +458,18 @@ export class CompanyEditor {
           if (this.leaveDecision) this.finishLeave(true)
         })
     })
+  }
+
+  protected setCityId(value: number | null): void {
+    this.draft.update(draft => ({ ...draft, cityId: value === null ? '' : String(value) }))
+  }
+
+  protected setCoordinate(location: { readonly lat: number; readonly lng: number }): void {
+    this.draft.update(draft => ({
+      ...draft,
+      latitude: String(location.lat),
+      longitude: String(location.lng),
+    }))
   }
 
   private coordinateError(value: string, other: string, minimum: number, maximum: number) {
@@ -444,8 +490,7 @@ export class CompanyEditor {
   }
   protected save(event: Event) {
     event.preventDefault()
-    if (!this.canWrite() || this.store.saving() || this.store.citiesLoading() || this.logoBlocked())
-      return
+    if (!this.canWrite() || this.store.saving() || this.logoBlocked()) return
     void submit(this.editorForm, async () => {
       this.submitted.set({ ...this.draft() })
       const logo = this.logo()

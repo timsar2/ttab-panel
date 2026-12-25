@@ -5,6 +5,7 @@ import {
   companyDraft,
   companyLogoUpload,
   companyWrite,
+  COMPANY_TENANT_NAME_MAX_LENGTH,
 } from '../index'
 
 const detail: CompanyDetail = {
@@ -35,14 +36,41 @@ describe('company write adapters', () => {
     expect(result).not.toHaveProperty('companyLogoPath')
   })
   it('uses null optional create values without inventing a zero company/city or location', () => {
-    const result = companyWrite({ ...companyDraft(null), name: ' New ', companyTypeId: '1' }, null)
+    const result = companyWrite(
+      { ...companyDraft(null), name: ' New ', tenantName: 'acme', companyTypeId: '1' },
+      null,
+    )
     expect(result).toMatchObject({
       id: null,
       name: 'New',
+      tenantName: 'acme',
       cityId: null,
       coordinate: null,
       companyLogo: null,
     })
+  })
+  it('requires a tenant name for a new company and keeps it out of an update', () => {
+    const created = { ...companyDraft(null), name: 'New', companyTypeId: '1' }
+    expect(() => companyWrite(created, null)).toThrow(
+      'A tenant name is required for a new company.',
+    )
+    expect(() => companyWrite({ ...created, tenantName: 'acme corp' }, null)).toThrow(
+      'The tenant name must only contain English letters and digits.',
+    )
+    expect(() => companyWrite({ ...created, tenantName: 'شرکت' }, null)).toThrow(
+      'The tenant name must only contain English letters and digits.',
+    )
+    expect(() =>
+      companyWrite(
+        { ...created, tenantName: 'a'.repeat(COMPANY_TENANT_NAME_MAX_LENGTH + 1) },
+        null,
+      ),
+    ).toThrow('The tenant name must not be longer than 64 characters.')
+    expect(
+      companyWrite({ ...created, tenantName: 'a'.repeat(COMPANY_TENANT_NAME_MAX_LENGTH) }, null)
+        .tenantName,
+    ).toBe('a'.repeat(COMPANY_TENANT_NAME_MAX_LENGTH))
+    expect(companyWrite(companyDraft(detail), detail).tenantName).toBeNull()
   })
   it('fails closed on unconfirmed city or coordinate clearing', () => {
     expect(() => companyWrite({ ...companyDraft(detail), cityId: '' }, detail)).toThrow(

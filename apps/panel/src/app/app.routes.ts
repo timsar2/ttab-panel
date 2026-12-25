@@ -10,6 +10,7 @@ import { createCompanyShellRoutes } from '@org/platform'
 import { of } from 'rxjs'
 import { PreferencesStore } from '@org/platform'
 import { CompanyAdminShell, PANEL_ADMIN_NAVIGATION } from './company-admin-shell'
+
 import {
   lucideLayoutDashboard,
   lucideBuilding2,
@@ -25,6 +26,7 @@ import {
   lucideLifeBuoy,
   lucideClipboardCheck,
 } from '@ng-icons/lucide'
+import { panelConfig } from './panel.config'
 
 export function navigationFor(
   companyId: number | null,
@@ -257,6 +259,8 @@ export const appRoutes: Route[] = [
       heading: 'Companies',
       actionLabel: 'Open workspace',
       actionCommands: company => ['/client', company.id],
+      neshanMapApiKey: panelConfig.neshanMapApiKey,
+      neshanServiceApiKey: panelConfig.neshanServiceApiKey,
       editor: {
         geographyApiUrl: '/api',
         maxLogoBytes: 256 * 1024,

@@ -14,6 +14,9 @@ export interface CompanyFeatureConfig {
   readonly language?: () => Signal<AutocompleteLanguage>
   readonly heading?: string
   readonly actionLabel?: string
+  /** Map provider keys used by the reusable location field. */
+  readonly neshanMapApiKey?: string | null
+  readonly neshanServiceApiKey?: string | null
   /** Emits intent only. The consumer must independently authorize any selected workspace. */
   readonly onAction?: (company: CompanyRow) => void
   readonly actionCommands?: (company: CompanyRow) => readonly (string | number)[]
@@ -41,7 +44,7 @@ export function provideCompanyFeature(config: CompanyFeatureConfig) {
       provide: COMPANY_LANGUAGE,
       useFactory: config.language ?? (() => signal<AutocompleteLanguage>('en')),
     },
-    ...(config.editor ? [provideCompanyLookups(config.editor)] : []),
+    ...(config.editor ? [provideCompanyLookups()] : []),
   ])
 }
 

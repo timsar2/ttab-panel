@@ -265,6 +265,29 @@ export class UserCreateSpecificPage {
   protected readonly roleError = signal<string | null>(null)
   protected readonly companies = signal<readonly CompanyRow[]>([])
   protected readonly companyId = signal<number | null>(null)
+  /**
+   * The company of the surrounding shell route (`client/:companyId`), read from the URL when the
+   * page is opened without an explicit company selection.
+   */
+  private readonly routeCompanyId = computed(() => {
+    let route: ActivatedRoute | null = this.route
+    while (route) {
+      const raw = route.snapshot.paramMap.get('companyId')
+      if (raw !== null) {
+        const id = Number(raw)
+        return Number.isSafeInteger(id) && id > 0 ? id : null
+      }
+      route = route.parent
+    }
+    return null
+  })
+  /**
+   * The company the new specific user belongs to: the explicitly selected one, otherwise the
+   * company of the current URL, otherwise the company held by the application state.
+   */
+  private readonly selectedCompanyId = computed(
+    () => this.companyId() ?? this.routeCompanyId() ?? this.contextCompanyId(),
+  )
   protected readonly passwordDraft = signal({ password: '', confirmPassword: '' })
   /**
    * Whether the location field has been interacted with. An untouched location is pristine: it is
@@ -356,7 +379,7 @@ export class UserCreateSpecificPage {
   protected async save(event: Event) {
     event.preventDefault()
     const draft = this.draft()
-    const companyId = this.companyId() ?? this.contextCompanyId()
+    const companyId = this.selectedCompanyId()
     const { password, confirmPassword } = this.passwordDraft()
     if (!this.canManage() || this.saving()) return
     if (!draft.roleId.trim()) {
