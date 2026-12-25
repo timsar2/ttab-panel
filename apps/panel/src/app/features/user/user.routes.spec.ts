@@ -196,4 +196,137 @@ describe('panel user routes', () => {
     )
     expect(harness.routeNativeElement?.querySelector('#specific-user-role')).toBeTruthy()
   })
+
+  it('registers a specific user through the dedicated endpoint with the chosen password', async () => {
+    const { harness, http } = await setup('/client/7/users/management/add')
+    harness.detectChanges()
+    http.expectOne('/api/roles').flush([
+      { id: 'role-1', name: 'Manager', enabled: true },
+      { id: 'role-2', name: 'Operator', enabled: true },
+    ])
+    http.expectOne('/api/companys/search').flush({
+      code: '2000',
+      massage: null,
+      result: {
+        list: [],
+        pagination: {
+          currentPage: 1,
+          pageSize: 50,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+    })
+    http.match('/api/states').forEach(request => request.flush({ result: [] }))
+    harness.detectChanges()
+
+    const root = harness.routeNativeElement
+    if (!root) throw new Error('Specific user page did not render')
+
+    // The role options are rendered once the roles request resolves.
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('#specific-user-role option').length).toBe(3),
+    )
+    harness.detectChanges()
+
+    const role = root.querySelector<HTMLSelectElement>('#specific-user-role')
+    if (!role) throw new Error('Role selection did not render')
+    role.value = 'role-1'
+    role.dispatchEvent(new Event('change', { bubbles: true }))
+
+    const password = root.querySelector<HTMLInputElement>('#specific-user-password')
+    const confirm = root.querySelector<HTMLInputElement>('#specific-user-confirm-password')
+    const mobile = root.querySelector<HTMLInputElement>('#mobileNumber')
+    if (!password || !confirm || !mobile) throw new Error('Required fields did not render')
+    mobile.value = '09198420490'
+    mobile.dispatchEvent(new Event('input', { bubbles: true }))
+    password.value = 'S3cret-pass!'
+    password.dispatchEvent(new Event('input', { bubbles: true }))
+    confirm.value = 'S3cret-pass!'
+    confirm.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    harness.detectChanges()
+
+    const form = root.querySelector('form')
+    if (!form) throw new Error('Specific user form did not render')
+    form.dispatchEvent(new Event('submit'))
+
+    const request = http.expectOne('/api/users/specific')
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toMatchObject({
+      roleId: 'role-1',
+      password: 'S3cret-pass!',
+      confirmPassword: 'S3cret-pass!',
+      mobileNumber: '09198420490',
+    })
+    request.flush({ result: { id: 1, userId: 'user-guid' } })
+  })
+
+  it('registers a specific user with only an email address and an untouched location', async () => {
+    const { harness, http } = await setup('/client/7/users/management/add')
+    harness.detectChanges()
+    http.expectOne('/api/roles').flush([
+      { id: 'role-1', name: 'Manager', enabled: true },
+      { id: 'role-2', name: 'Operator', enabled: true },
+    ])
+    http.expectOne('/api/companys/search').flush({
+      code: '2000',
+      massage: null,
+      result: {
+        list: [],
+        pagination: {
+          currentPage: 1,
+          pageSize: 50,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+    })
+    http.match('/api/states').forEach(request => request.flush({ result: [] }))
+    harness.detectChanges()
+
+    const root = harness.routeNativeElement
+    if (!root) throw new Error('Specific user page did not render')
+
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('#specific-user-role option').length).toBe(3),
+    )
+    harness.detectChanges()
+
+    const role = root.querySelector<HTMLSelectElement>('#specific-user-role')
+    const email = root.querySelector<HTMLInputElement>('#email')
+    const password = root.querySelector<HTMLInputElement>('#specific-user-password')
+    const confirm = root.querySelector<HTMLInputElement>('#specific-user-confirm-password')
+    if (!role || !email || !password || !confirm) throw new Error('Required fields did not render')
+
+    role.value = 'role-1'
+    role.dispatchEvent(new Event('change', { bubbles: true }))
+    email.value = 'gilaki@root.com'
+    email.dispatchEvent(new Event('input', { bubbles: true }))
+    password.value = 'S3cret-pass!'
+    password.dispatchEvent(new Event('input', { bubbles: true }))
+    confirm.value = 'S3cret-pass!'
+    confirm.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    harness.detectChanges()
+
+    const form = root.querySelector('form')
+    if (!form) throw new Error('Specific user form did not render')
+    form.dispatchEvent(new Event('submit'))
+
+    // No mobile number is supplied: the email address alone identifies the account, and the
+    // untouched location must not block the submission.
+    const request = http.expectOne('/api/users/specific')
+    expect(request.request.body).toMatchObject({
+      roleId: 'role-1',
+      email: 'gilaki@root.com',
+      mobileNumber: null,
+      coordinate: null,
+    })
+    request.flush({ result: { id: 2, userId: 'user-guid' } })
+  })
 })

@@ -9,7 +9,6 @@ import {
   SignalInput,
   UploadSelection,
 } from '@org/ui-forms'
-import { SessionStore } from '@org/platform'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmFieldImports } from '@spartan-ng/helm/field'
 import {
@@ -19,13 +18,11 @@ import {
   USER_LANGUAGE,
   USER_IMAGE_FILE_TYPES,
   UserDetail,
-  AdminResetPasswordPayload,
   deleteUser,
   userDetail,
   updateUser,
   userProfileImagePayload,
   userHttp,
-  userResetPassword,
   Role,
   userRoleList,
 } from './users.routes'
@@ -114,26 +111,6 @@ const profileImagePolicy = {
                     : 'Delete user'
               }}
             </button>
-            @if (isAdmin()) {
-              <button
-                hlmBtn
-                variant="outline"
-                class="min-h-11"
-                type="button"
-                [disabled]="resetting()"
-                (click)="openResetPassword()"
-              >
-                {{
-                  resetting()
-                    ? rtl()
-                      ? 'در حال بازیابی...'
-                      : 'Resetting...'
-                    : rtl()
-                      ? 'بازیابی رمز عبور'
-                      : 'Reset password'
-                }}
-              </button>
-            }
           }
         </div>
       </header>
@@ -277,76 +254,6 @@ const profileImagePolicy = {
           </section>
         }
       }
-      @if (isAdmin() && user()) {
-        @if (resetFormOpen()) {
-          <section class="mb-6 rounded-lg border p-4" aria-label="Reset password">
-            <h2 class="text-muted-foreground text-sm">
-              {{ rtl() ? 'رمز عبور جدید' : 'New password' }}
-            </h2>
-            <form class="grid min-w-0 gap-4 sm:grid-cols-2" (submit)="resetPassword($event)">
-              <div hlmField class="sm:col-span-2">
-                <label hlmFieldLabel for="reset-new-password">{{
-                  rtl() ? 'رمز عبور جدید' : 'New password'
-                }}</label>
-                <input
-                  class="min-h-11"
-                  id="reset-new-password"
-                  type="password"
-                  [value]="resetDraft().newPassword"
-                  (input)="
-                    resetDraft.update(d => ({
-                      ...d,
-                      newPassword: $any($event.target).value,
-                    }))
-                  "
-                />
-              </div>
-              <div hlmField class="sm:col-span-2">
-                <label hlmFieldLabel for="reset-confirm-password">{{
-                  rtl() ? 'تایید رمز عبور' : 'Confirm password'
-                }}</label>
-                <input
-                  class="min-h-11"
-                  id="reset-confirm-password"
-                  type="password"
-                  [value]="resetDraft().confirmPassword"
-                  (input)="
-                    resetDraft.update(d => ({
-                      ...d,
-                      confirmPassword: $any($event.target).value,
-                    }))
-                  "
-                />
-              </div>
-              @if (resetPasswordError()) {
-                <p class="sm:col-span-2" role="alert">{{ resetPasswordError() }}</p>
-              }
-              <div class="flex flex-wrap gap-2 sm:col-span-2">
-                <button hlmBtn class="min-h-11" type="submit" [disabled]="resetting()">
-                  {{
-                    resetting()
-                      ? rtl()
-                        ? 'در حال بازیابی...'
-                        : 'Resetting...'
-                      : rtl()
-                        ? 'بازیابی'
-                        : 'Reset'
-                  }}
-                </button>
-                <button
-                  hlmBtn
-                  variant="outline"
-                  class="min-h-11"
-                  type="button"
-                  (click)="cancelReset()"
-                >
-                  {{ rtl() ? 'انصراف' : 'Cancel' }}
-                </button>
-              </div>
-            </form>
-          </section>
-        }
-      }
       <lib-confirm-dialog
         [(open)]="deleteConfirmationOpen"
         [title]="rtl() ? 'حذف کاربر' : 'Delete user'"
@@ -367,7 +274,6 @@ export class UserDetailPage {
   private readonly http = userHttp()
   private readonly route = inject(ActivatedRoute)
   private readonly router = inject(Router)
-  private readonly session = inject(SessionStore)
   protected readonly user = signal<UserDetail | null>(null)
   protected readonly loading = signal(true)
   protected readonly saving = signal(false)
@@ -385,11 +291,6 @@ export class UserDetailPage {
   protected readonly imagePending = computed(
     () => !['keep', 'replace', 'remove'].includes(this.image().kind),
   )
-  protected readonly isAdmin = computed(() => this.session.user()?.roles.includes('Admin') ?? false)
-  protected readonly resetFormOpen = signal(false)
-  protected readonly resetting = signal(false)
-  protected readonly resetPasswordError = signal<string | null>(null)
-  protected readonly resetDraft = signal({ newPassword: '', confirmPassword: '' })
   protected readonly editor = form(this.draft)
   protected readonly textFields: readonly Exclude<keyof UserDraft, 'cityId' | 'lat' | 'lng'>[] = [
     'firstName',
@@ -418,11 +319,6 @@ export class UserDetailPage {
     this.rtl()
       ? `آیا از حذف ${this.title()} مطمئن هستید؟ این عملیات برگشت‌پذیر نیست و ممکن است حساب ورود مرتبط را نیز غیرفعال کند.`
       : `Delete ${this.title()}? This cannot be undone and may also deactivate the linked sign-in account.`,
-  )
-  protected readonly resetPasswordDescription = computed(() =>
-    this.rtl()
-      ? `آیا از بازیابی رمز عبور ${this.title()} مطمئن هستید؟ رمز عبور جدید به جای قبلی تعریف خواهد شد.`
-      : `Reset the password for ${this.title()}? A new password will replace the existing one.`,
   )
   private request = 0
 
@@ -565,50 +461,6 @@ export class UserDetailPage {
     } finally {
       this.deleting.set(false)
     }
-  }
-
-  protected openResetPassword(): void {
-    this.resetFormOpen.set(true)
-    this.resetDraft.set({ newPassword: '', confirmPassword: '' })
-  }
-
-  protected async resetPassword(event: Event) {
-    event.preventDefault()
-    const record = this.user()
-    if (!record || !this.isAdmin() || this.resetting()) return
-    const { newPassword, confirmPassword } = this.resetDraft()
-    if (!newPassword || !confirmPassword || newPassword !== confirmPassword) {
-      this.resetPasswordError.set(
-        this.rtl()
-          ? 'رمز عبور و تایید آن باید یکسان و غیرخالی باشند.'
-          : 'New password and confirmation must match and be non-empty.',
-      )
-      return
-    }
-    this.resetting.set(true)
-    this.resetPasswordError.set(null)
-    try {
-      await firstValueFrom(
-        userResetPassword(this.http, this.config, record.id, {
-          newPassword,
-          confirmPassword,
-        }),
-      )
-      this.resetFormOpen.set(false)
-      this.resetDraft.set({ newPassword: '', confirmPassword: '' })
-    } catch {
-      this.resetPasswordError.set(
-        this.rtl() ? 'بازیابی رمز عبور ناموفق بود.' : 'Unable to reset password.',
-      )
-    } finally {
-      this.resetting.set(false)
-    }
-  }
-
-  protected cancelReset(): void {
-    this.resetFormOpen.set(false)
-    this.resetPasswordError.set(null)
-    this.resetDraft.set({ newPassword: '', confirmPassword: '' })
   }
 
   protected cancelEdit() {

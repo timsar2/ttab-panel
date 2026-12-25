@@ -19,8 +19,8 @@ import {
   USER_FEATURE,
   USER_LANGUAGE,
   USER_IMAGE_FILE_TYPES,
-  SetUserPayload,
-  createUser,
+  CreateSpecificUserPayload,
+  createSpecificUser,
   userHttp,
   userProfileImagePayload,
   userRoleList,
@@ -131,6 +131,42 @@ const emptyDraft: SpecificUserDraft = {
               }
             </select>
           </div>
+          <div hlmField>
+            <label hlmFieldLabel for="specific-user-password">{{
+              rtl() ? 'رمز عبور' : 'Password'
+            }}</label>
+            <input
+              class="min-h-11"
+              id="specific-user-password"
+              type="password"
+              autocomplete="new-password"
+              [value]="passwordDraft().password"
+              (input)="
+                passwordDraft.update(d => ({
+                  ...d,
+                  password: $any($event.target).value,
+                }))
+              "
+            />
+          </div>
+          <div hlmField>
+            <label hlmFieldLabel for="specific-user-confirm-password">{{
+              rtl() ? 'تایید رمز عبور' : 'Confirm password'
+            }}</label>
+            <input
+              class="min-h-11"
+              id="specific-user-confirm-password"
+              type="password"
+              autocomplete="new-password"
+              [value]="passwordDraft().confirmPassword"
+              (input)="
+                passwordDraft.update(d => ({
+                  ...d,
+                  confirmPassword: $any($event.target).value,
+                }))
+              "
+            />
+          </div>
           @for (field of textFields; track field) {
             <div hlmField [class]="field === 'address' ? 'sm:col-span-2' : ''">
               <label hlmFieldLabel [for]="field">{{ label(field) }}</label>
@@ -229,7 +265,14 @@ export class UserCreateSpecificPage {
   protected readonly roleError = signal<string | null>(null)
   protected readonly companies = signal<readonly CompanyRow[]>([])
   protected readonly companyId = signal<number | null>(null)
+  protected readonly passwordDraft = signal({ password: '', confirmPassword: '' })
+  /**
+   * Whether the location field has been interacted with. An untouched location is pristine: it is
+   * reported as empty and is never validated.
+   */
+  protected readonly locationTouched = signal(false)
   protected readonly coordinate = computed(() => {
+    if (!this.locationTouched()) return null
     const { lat, lng } = this.draft()
     return lat === null || lng === null ? null : { lat, lng }
   })
@@ -301,10 +344,12 @@ export class UserCreateSpecificPage {
   }
 
   protected setCityId(value: number | null): void {
+    this.locationTouched.set(true)
     this.draft.update(draft => ({ ...draft, cityId: value ?? 0 }))
   }
 
   protected setCoordinate(location: { readonly lat: number; readonly lng: number }) {
+    this.locationTouched.set(true)
     this.draft.update(draft => ({ ...draft, lat: location.lat, lng: location.lng }))
   }
 
@@ -312,16 +357,34 @@ export class UserCreateSpecificPage {
     event.preventDefault()
     const draft = this.draft()
     const companyId = this.companyId() ?? this.contextCompanyId()
+    const { password, confirmPassword } = this.passwordDraft()
     if (!this.canManage() || this.saving()) return
     if (!draft.roleId.trim()) {
       this.error.set(this.rtl() ? 'انتخاب نقش الزامی است.' : 'A role must be selected.')
       return
     }
-    if (!draft.mobileNumber.trim() || !this.validCoordinates(draft.lat, draft.lng)) {
+    if (!password || password !== confirmPassword) {
       this.error.set(
         this.rtl()
-          ? 'شماره همراه الزامی است؛ مختصات باید خالی یا معتبر باشد.'
-          : 'A mobile number is required; coordinates must be empty or a valid pair.',
+          ? 'رمز عبور و تایید آن باید یکسان و غیرخالی باشند.'
+          : 'The password and its confirmation must match and be non-empty.',
+      )
+      return
+    }
+    // A specific user is reachable by mobile number or email; at least one of them is required.
+    const hasContact = !!draft.mobileNumber.trim() || !!draft.email.trim()
+    if (!hasContact) {
+      this.error.set(
+        this.rtl()
+          ? 'شماره همراه یا ایمیل الزامی است.'
+          : 'Either a mobile number or an email address is required.',
+      )
+      return
+    }
+    // The location is optional: an untouched location stays pristine and is never validated.
+    if (this.locationTouched() && !this.validCoordinates(draft.lat, draft.lng)) {
+      this.error.set(
+        this.rtl() ? 'مختصات انتخاب شده معتبر نیست.' : 'The selected coordinates are not valid.',
       )
       return
     }
@@ -335,10 +398,12 @@ export class UserCreateSpecificPage {
     this.error.set(null)
     try {
       const profileImage = userProfileImagePayload(this.image())
-      const payload: SetUserPayload = {
+      const payload: CreateSpecificUserPayload = {
         companyId,
         roleId: draft.roleId.trim(),
-        mobileNumber: draft.mobileNumber.trim(),
+        password,
+        confirmPassword,
+        mobileNumber: draft.mobileNumber.trim() || null,
         phoneNumber: draft.phoneNumber.trim() || null,
         firstName: draft.firstName.trim() || null,
         lastName: draft.lastName.trim() || null,
@@ -351,7 +416,7 @@ export class UserCreateSpecificPage {
           draft.lat === null && draft.lng === null ? null : { lat: draft.lat!, lng: draft.lng! },
         ...(profileImage ? { profileImage } : {}),
       }
-      const response = await firstValueFrom(createUser(this.http, this.config, payload))
+      const response = await firstValueFrom(createSpecificUser(this.http, this.config, payload))
       await this.router.navigate(['..', response.result.userId ?? String(response.result.id)], {
         relativeTo: this.route,
       })
