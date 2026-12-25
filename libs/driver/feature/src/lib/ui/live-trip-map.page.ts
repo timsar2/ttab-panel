@@ -16,7 +16,7 @@ import { HlmButton } from '@spartan-ng/helm/button'
 import { HlmSeparator } from '@spartan-ng/helm/separator'
 import { HlmSpinner } from '@spartan-ng/helm/spinner'
 import { ActiveTrip, DriverApi, Station } from '../driver-pwa-feature/driver.api'
-import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.routes'
+import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.config'
 
 @Component({
   selector: 'lib-live-trip-map-page',

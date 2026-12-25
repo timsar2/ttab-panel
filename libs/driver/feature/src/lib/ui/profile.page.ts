@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { DriverApi } from '../driver-pwa-feature/driver.api'
-import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.routes'
+import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.config'
 import { HlmButtonImports } from '@spartan-ng/helm/button'
 import { HlmCardImports } from '@spartan-ng/helm/card'
 import { HlmInputImports } from '@spartan-ng/helm/input'
@@ -182,108 +182,7 @@ import { HlmSeparatorImports } from '@spartan-ng/helm/separator'
       }
     </div>
   `,
-  styles: [
-    `
-      :host {
-        display: block;
-      }
-      .page-container {
-        padding: 1.5rem;
-        max-width: 700px;
-        margin: 0 auto;
-      }
-      .page-header {
-        margin-bottom: 1.5rem;
-      }
-      .page-header h1 {
-        font-size: 1.875rem;
-        font-weight: 700;
-        margin: 0 0 0.5rem;
-      }
-      .page-subtitle {
-        color: var(--muted-foreground);
-        margin: 0;
-      }
-      .loading-state {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1rem;
-        padding: 3rem;
-      }
-      .profile-card {
-        overflow: hidden;
-      }
-      .avatar-section {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1rem;
-        padding: 1.5rem 0;
-      }
-      .profile-avatar {
-        width: 100px;
-        height: 100px;
-      }
-      .avatar-actions {
-        display: flex;
-        gap: 0.5rem;
-      }
-      .file-input-label {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        cursor: pointer;
-        font-size: 0.875rem;
-        color: var(--primary);
-      }
-      .file-input-label input {
-        position: absolute;
-        width: 0.1px;
-        height: 0.1px;
-        opacity: 0;
-        overflow: hidden;
-        z-index: -1;
-      }
-      .profile-form {
-        padding-top: 1rem;
-      }
-      .form-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 1rem;
-      }
-      @media (min-width: 640px) {
-        .form-grid {
-          grid-template-columns: repeat(2, 1fr);
-        }
-      }
-      .form-field {
-        display: flex;
-        flex-direction: column;
-        gap: 0.375rem;
-      }
-      .form-field label[hlmLabel] {
-        font-size: 0.875rem;
-        font-weight: 500;
-      }
-      .form-field input,
-      .form-field select {
-        width: 100%;
-      }
-      .form-error,
-      .form-success {
-        margin: 1rem 0;
-      }
-      .form-actions {
-        display: flex;
-        justify-content: flex-end;
-        margin-top: 1.5rem;
-        padding-top: 1.5rem;
-        border-top: 1px solid var(--border);
-      }
-    `,
-  ],
+  styleUrl: './driver-profile.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DriverProfilePage {
@@ -324,24 +223,49 @@ export class DriverProfilePage {
       )
       this.provinces.set(provinces)
 
+      const provinceId = this.resolveProvinceId(profile, provinces)
       this.formData = {
         fullName:
           `${String(profile['firstName'] ?? '')} ${String(profile['lastName'] ?? '')}`.trim(),
         mobileNumber: String(profile['mobileNumber'] ?? ''),
         email: String(profile['email'] ?? ''),
         address: String(profile['address'] ?? ''),
-        provinceId: String(profile['provinceId'] ?? ''),
-        cityId: String(profile['cityId'] ?? ''),
+        provinceId: provinceId === null ? '' : String(provinceId),
+        cityId: this.resolveCityId(profile),
       }
 
-      if (this.formData.provinceId) {
-        this.loadCities(Number(this.formData.provinceId))
+      if (provinceId !== null) {
+        await this.loadCities(provinceId)
       }
     } catch {
       this.error.set(this.fa() ? 'بارگذاری پروفایل ناموفق بود.' : 'Failed to load profile.')
     } finally {
       this.loading.set(false)
     }
+  }
+
+  /**
+   * The profile response carries the province by name only, so the id is
+   * resolved from the province lookup before its cities can be loaded.
+   */
+  private resolveProvinceId(
+    profile: Record<string, unknown>,
+    provinces: readonly { id: number; name: string }[],
+  ): number | null {
+    const rawId = Number(profile['provinceId'])
+    if (Number.isSafeInteger(rawId) && rawId > 0) {
+      const match = provinces.find(item => item.id === rawId)
+      if (match) return match.id
+    }
+    const name = String(profile['provinceName'] ?? '').trim()
+    if (!name) return null
+    const match = provinces.find(item => item.name.trim() === name)
+    return match ? match.id : null
+  }
+
+  private resolveCityId(profile: Record<string, unknown>): string {
+    const cityId = Number(profile['cityId'])
+    return Number.isSafeInteger(cityId) && cityId > 0 ? String(cityId) : ''
   }
 
   protected async loadCities(provinceId: number): Promise<void> {

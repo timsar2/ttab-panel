@@ -9,8 +9,8 @@ import {
 
 describe('shared platform environment config', () => {
   it('uses a single base URL per environment with API derived from it', () => {
-    expect(PLATFORM_DEV_BASE_URL).toBe('https://api.ttabline.com')
-    expect(PLATFORM_DEV_API_URL).toBe('https://api.ttabline.com/api')
+    expect(PLATFORM_DEV_BASE_URL).toBe('https://localhost:5001')
+    expect(PLATFORM_DEV_API_URL).toBe('https://localhost:5001/api')
     expect(PLATFORM_BASE_URL).toBe('https://api.ttabline.com')
     expect(PLATFORM_API_URL).toBe('https://api.ttabline.com/api')
   })

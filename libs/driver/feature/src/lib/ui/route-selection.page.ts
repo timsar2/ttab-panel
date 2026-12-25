@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { Router } from '@angular/router'
 import { DriverApi, RouteCard, ActiveTrip } from '../driver-pwa-feature/driver.api'
-import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.routes'
+import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.config'
 import { NeshanMapComponent, NeshanMapPoint } from '@org/shared-maps'
 import { environment } from '@org/platform'
 import { DriverLocationPublisherService } from '@org/shared-tracking'

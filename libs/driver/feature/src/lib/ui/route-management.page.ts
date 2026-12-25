@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { Router } from '@angular/router'
 import { DriverApi, RouteCard } from '../driver-pwa-feature/driver.api'
-import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.routes'
+import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.config'
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert'
 import { HlmButton } from '@spartan-ng/helm/button'
 import { DriverRouteCard } from './driver-route-card'

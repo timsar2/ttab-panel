@@ -9,6 +9,7 @@ describe('PassengerProfilePage', () => {
   let api: {
     profile: ReturnType<typeof vi.fn>
     provinces: ReturnType<typeof vi.fn>
+    cities: ReturnType<typeof vi.fn>
     updateProfile: ReturnType<typeof vi.fn>
   }
 
@@ -21,6 +22,7 @@ describe('PassengerProfilePage', () => {
         profileImage: 'https://example.test/passenger.jpg',
       }),
       provinces: vi.fn().mockResolvedValue([]),
+      cities: vi.fn().mockResolvedValue([]),
       updateProfile: vi.fn().mockResolvedValue(undefined),
     }
     await TestBed.configureTestingModule({
@@ -62,5 +64,40 @@ describe('PassengerProfilePage', () => {
     photoButton.click()
     expect(pickerSpy).toHaveBeenCalledOnce()
     expect(api.profile).toHaveBeenCalled()
+  })
+
+  it('selects the province and city returned by the profile response', async () => {
+    api.profile.mockResolvedValue({
+      id: 3,
+      firstName: 'محمدرضا',
+      lastName: 'گلاب',
+      provinceName: 'خوزستان',
+      cityName: ' دزفول',
+      cityId: 183,
+    })
+    api.provinces.mockResolvedValue([
+      { id: 4, name: 'ایلام' },
+      { id: 5, name: 'خوزستان' },
+    ])
+    api.cities.mockResolvedValue([
+      { id: 182, name: 'دشت ازدگان' },
+      { id: 183, name: ' دزفول' },
+    ])
+
+    fixture.detectChanges()
+    await vi.waitFor(() => {
+      fixture.detectChanges()
+      expect(api.cities).toHaveBeenCalledWith(5)
+    })
+    await fixture.whenStable()
+    fixture.detectChanges()
+
+    const selects = fixture.nativeElement.querySelectorAll(
+      'select',
+    ) as NodeListOf<HTMLSelectElement>
+    const [province, city] = Array.from(selects)
+
+    expect(province.value).toBe('5')
+    expect(city.value).toBe('183')
   })
 })

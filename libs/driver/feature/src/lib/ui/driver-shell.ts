@@ -3,7 +3,7 @@ import { Router, RouterOutlet } from '@angular/router'
 import { SessionStore } from '@org/platform'
 import { AppLayout, LayoutNavItem } from '@org/layout'
 import { DriverApi, DriverHomeDetails } from '../driver-pwa-feature/driver.api'
-import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.routes'
+import { DRIVER_FEATURE_CONFIG } from '../driver-pwa-feature/driver.config'
 import { DriverLocationPublisherService } from '@org/shared-tracking'
 import { HlmButtonImports } from '@spartan-ng/helm/button'
 import {

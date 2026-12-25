@@ -33,9 +33,13 @@ export {
   createDriverRoutes,
   driverRoleGuard,
   hasDriverAccess,
+} from './lib/driver-pwa-feature/driver.routes'
+
+// Feature Config
+export {
   type DriverFeatureConfig,
   DRIVER_FEATURE_CONFIG,
-} from './lib/driver-pwa-feature/driver.routes'
+} from './lib/driver-pwa-feature/driver.config'
 
 // UI Components
 export { DriverLoginPage } from './lib/ui/login.page'

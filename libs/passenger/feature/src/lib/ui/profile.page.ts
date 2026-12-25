@@ -1,10 +1,13 @@
 import {
+  afterEveryRender,
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core'
 import { Choice, PassengerApi } from '../passenger.api'
 import { PASSENGER_FEATURE_CONFIG } from '../passenger.routes'
@@ -119,7 +122,11 @@ import { HlmButtonImports } from '@spartan-ng/helm/button'
           /></label>
           <label
             >{{ fa() ? 'استان' : 'Province'
-            }}<select [value]="provinceId()" (change)="selectProvince(+$any($event.target).value)">
+            }}<select
+              #provinceSelect
+              [value]="provinceId()"
+              (change)="selectProvince(+$any($event.target).value)"
+            >
               <option value="">{{ fa() ? 'انتخاب استان' : 'Select province' }}</option>
               @for (item of provinces(); track item.id) {
                 <option [value]="item.id">{{ item.name }}</option>
@@ -128,7 +135,11 @@ import { HlmButtonImports } from '@spartan-ng/helm/button'
           >
           <label
             >{{ fa() ? 'شهر' : 'City'
-            }}<select [value]="cityId()" (change)="cityId.set($any($event.target).value)">
+            }}<select
+              #citySelect
+              [value]="cityId()"
+              (change)="cityId.set($any($event.target).value)"
+            >
               <option value="">{{ fa() ? 'انتخاب شهر' : 'Select city' }}</option>
               @for (item of cities(); track item.id) {
                 <option [value]="item.id">{{ item.name }}</option>
@@ -232,9 +243,40 @@ export class PassengerProfilePage {
   private readonly imageUpload = signal<{ extension: string; data: string } | null>(null)
   protected readonly provinceId = signal('')
   protected readonly cityId = signal('')
+  private readonly provinceSelect = viewChild<ElementRef<HTMLSelectElement>>('provinceSelect')
+  private readonly citySelect = viewChild<ElementRef<HTMLSelectElement>>('citySelect')
 
   constructor() {
     afterNextRender(() => void this.load())
+    afterEveryRender(() => {
+      this.syncSelect(this.provinceSelect(), this.provinceId())
+      this.syncSelect(this.citySelect(), this.cityId())
+    })
+  }
+
+  /**
+   * The backend exposes the province by name only, so the id is resolved from
+   * the province lookup before the city list of that province can be loaded.
+   */
+  private matchProvince(provinces: readonly Choice[], provinceName: unknown): Choice | undefined {
+    const name = String(provinceName ?? '').trim()
+    if (!name) return undefined
+    return provinces.find(item => item.name.trim() === name)
+  }
+
+  private normalizeId(value: unknown): string {
+    const id = Number(value)
+    return Number.isSafeInteger(id) && id > 0 ? String(id) : ''
+  }
+
+  /**
+   * A native select drops its selection when its options are replaced, so the
+   * current value is re-applied once the options are rendered.
+   */
+  private syncSelect(select: ElementRef<HTMLSelectElement> | undefined, value: string): void {
+    const element = select?.nativeElement
+    if (!element || !value || element.value === value) return
+    element.value = value
   }
 
   protected async load(): Promise<void> {
@@ -252,12 +294,12 @@ export class PassengerProfilePage {
       this.phoneNumber.set(String(profile['phoneNumber'] ?? ''))
       this.postalCode.set(String(profile['postalCode'] ?? ''))
       this.address.set(String(profile['address'] ?? ''))
-      const province = provinces.find(item => item.name === profile['provinceName'])
+      const province = this.matchProvince(provinces, profile['provinceName'])
+      this.provinceId.set(province ? String(province.id) : '')
       if (province) {
-        this.provinceId.set(String(province.id))
         this.cities.set(await this.api.cities(province.id))
       }
-      if (typeof profile['cityId'] === 'number') this.cityId.set(String(profile['cityId']))
+      this.cityId.set(this.normalizeId(profile['cityId']))
     } catch {
       this.error.set(
         this.fa() ? 'بارگذاری اطلاعات حساب ناموفق بود.' : 'Could not load your profile.',

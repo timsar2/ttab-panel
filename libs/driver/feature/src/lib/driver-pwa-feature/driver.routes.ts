@@ -1,7 +1,8 @@
-import { inject, InjectionToken, Signal } from '@angular/core'
+import { inject, Signal } from '@angular/core'
 import { CanActivateFn, Router, Routes } from '@angular/router'
 import { SessionStore } from '@org/platform'
-import { DriverApi, DRIVER_IDENTITY, DriverIdentity } from './driver.api'
+import { DriverApi, DRIVER_IDENTITY } from './driver.api'
+import { DRIVER_FEATURE_CONFIG, DriverFeatureConfig } from './driver.config'
 import { DRIVER_LOGIN_LANGUAGE, DRIVER_SET_LANGUAGE } from './driver.login-config'
 // Support UI is intentionally shared to keep Driver and Passenger workflows visually identical.
 // eslint-disable-next-line @softarc/sheriff/dependency-rule, @nx/enforce-module-boundaries
@@ -12,14 +13,7 @@ import {
   PASSENGER_IDENTITY,
 } from '@org/passenger-pwa-feature'
 
-export interface DriverFeatureConfig {
-  readonly identity: () => DriverIdentity
-  readonly language: Signal<'fa' | 'en'>
-}
-
-export const DRIVER_FEATURE_CONFIG = new InjectionToken<DriverFeatureConfig>(
-  'DRIVER_FEATURE_CONFIG',
-)
+export { DRIVER_FEATURE_CONFIG, type DriverFeatureConfig } from './driver.config'
 
 export function hasDriverAccess(roles: readonly string[]): boolean {
   return roles.includes('Driver')

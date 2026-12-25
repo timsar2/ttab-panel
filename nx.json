@@ -43,6 +43,22 @@
         "production": {
           "fileReplacements": [
             {
+              "replace": "apps/panel/src/environments/environment.ts",
+              "with": "apps/panel/src/environments/environment.prod.ts"
+            },
+            {
+              "replace": "apps/driver/src/environments/environment.ts",
+              "with": "apps/driver/src/environments/environment.prod.ts"
+            },
+            {
+              "replace": "apps/passenger/src/environments/environment.ts",
+              "with": "apps/passenger/src/environments/environment.prod.ts"
+            },
+            {
+              "replace": "apps/inspection/src/environments/environment.ts",
+              "with": "apps/inspection/src/environments/environment.prod.ts"
+            },
+            {
               "replace": "libs/shared/platform/src/environments/environment.ts",
               "with": "libs/shared/platform/src/environments/environment.prod.ts"
             }
