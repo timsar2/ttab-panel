@@ -43,6 +43,7 @@ export interface CreateSupportRequest {
   readonly Subject: string
   readonly Body: string
   readonly TripId?: number
+  readonly ReportedPersonId?: number
   readonly ViolationTypeIds?: string
   readonly OccureAt?: string
 }

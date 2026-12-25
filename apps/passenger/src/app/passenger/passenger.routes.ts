@@ -23,6 +23,7 @@ const featureRoutes = createPassengerRoutes(() => {
   const preferences = inject(PreferencesStore)
   return {
     language: preferences.language,
+    supportReporterRole: 'passenger' as const,
     identity: () => {
       const user = session.user()
       return {

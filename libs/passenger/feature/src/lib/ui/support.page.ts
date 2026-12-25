@@ -33,7 +33,11 @@ import {
   formatServerDateTime,
   parseJalaliDate,
 } from './jalali-date'
-import { buildViolationReportFields, violationOptionLabel } from './support-form'
+import {
+  buildReportContext,
+  buildViolationReportFields,
+  violationOptionLabel,
+} from './support-form'
 
 const supportTypes = [
   { id: 1, en: 'Suggestion', fa: 'پیشنهاد' },
@@ -187,21 +191,24 @@ function jalaliCalendarI18n(language: () => 'fa' | 'en') {
       @if (isViolationReport()) {
         @if (activeTripLoading()) {
           <p role="status">{{ fa() ? 'در حال بررسی سفر فعال...' : 'Checking active trip...' }}</p>
-        } @else if (activeTrip()) {
+        } @else if (reportContext(); as context) {
           <p class="notice">
             {{
               fa()
-                ? 'در صورت ارتباط گزارش با سفر فعال، شناسه سفر به‌صورت خودکار ثبت می‌شود.'
-                : 'If this report concerns your active trip, its ID will be included automatically.'
+                ? 'شناسه سفر و شخص گزارش‌شده به‌صورت خودکار ثبت می‌شود.'
+                : 'The trip and the reported person are attached automatically.'
             }}
-            {{ fa() ? 'شناسه سفر' : 'Trip ID' }}: {{ activeTrip()!.id }}
+            {{ fa() ? 'شناسه سفر' : 'Trip ID' }}: {{ context.tripId }}
+            @if (context.reportedPersonName) {
+              · {{ fa() ? 'شخص گزارش‌شده' : 'Reported person' }}: {{ context.reportedPersonName }}
+            }
           </p>
         } @else {
-          <p class="error trip-required" role="alert">
+          <p class="notice">
             {{
               fa()
-                ? 'برای ثبت گزارش تخلف، داشتن سفر فعال الزامی است.'
-                : 'An active trip is required to submit a violation report.'
+                ? 'سفری برای این گزارش یافت نشد؛ گزارش بدون شناسه سفر ثبت می‌شود.'
+                : 'No trip was matched to this report; it is filed without a trip reference.'
             }}
           </p>
         }
@@ -530,9 +537,6 @@ function jalaliCalendarI18n(language: () => 'fa' | 'en') {
         margin: -0.35rem 0 0;
         font-size: 0.875rem;
       }
-      .trip-required {
-        margin: 0;
-      }
       .choice {
         display: flex;
         align-items: center;
@@ -666,13 +670,19 @@ export class PassengerSupportPage {
   protected readonly isViolationReport = computed(
     () => this.supportTypeId() === 3 || this.supportTypeId() === 4,
   )
+  protected readonly reportContext = computed(() =>
+    buildReportContext({
+      supportTypeId: this.supportTypeId(),
+      reporterRole: this.config.supportReporterRole ?? 'passenger',
+      trip: this.activeTrip(),
+    }),
+  )
   protected readonly canSubmit = computed(() => {
     if (!this.subject().trim() || this.subject().trim().length > 200 || !this.body().trim())
       return false
     if (!this.isViolationReport()) return true
     const violations = [...this.selectedViolationIds()]
     return Boolean(
-      this.activeTrip() &&
       isValidOccurrenceDate(this.occurredDate()) &&
       /^\d{2}:\d{2}$/.test(this.occurredTime()) &&
       Number(this.occurredTime().slice(0, 2)) <= 23 &&
@@ -782,7 +792,8 @@ export class PassengerSupportPage {
       ...(isReport
         ? {
             ...buildViolationReportFields({
-              tripId: this.activeTrip()!.id,
+              tripId: this.reportContext()?.tripId,
+              reportedPersonId: this.reportContext()?.reportedPersonId,
               violationIds: [...this.selectedViolationIds()],
               occurredDate: this.occurredDate(),
               occurredTime: this.occurredTime(),

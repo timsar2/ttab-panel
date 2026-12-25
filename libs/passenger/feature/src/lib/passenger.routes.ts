@@ -10,6 +10,8 @@ export interface PassengerFeatureConfig {
   readonly language: Signal<'fa' | 'en'>
   readonly supportRoleLabel?: 'PASSENGER CARE' | 'DRIVER CARE'
   readonly supportHomeLink?: '/passenger/home' | '/driver/route-selection'
+  /** Role of the person filing a support request; decides which violation report can carry a trip. */
+  readonly supportReporterRole?: 'passenger' | 'driver'
 }
 
 export const PASSENGER_FEATURE_CONFIG = new InjectionToken<PassengerFeatureConfig>(

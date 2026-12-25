@@ -48,6 +48,7 @@ export interface ActiveTrip {
   passengerStationId?: number | null
   nextStationId?: number | null
   stations: Array<{ id: number; name: string; address?: string; lat?: number; lng?: number }>
+  passengers?: ReadonlyArray<{ id: number; fullName: string }>
   routeGeoJson: GeoJsonLineString | null
 }
 

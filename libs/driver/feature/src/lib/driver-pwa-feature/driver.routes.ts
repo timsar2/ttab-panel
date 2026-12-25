@@ -133,7 +133,16 @@ export function createDriverRoutes(config: () => DriverFeatureConfig): Routes {
                 return {
                   activeTrip: async () => {
                     const trip = await driverApi.activeTrip()
-                    return trip ? ({ id: trip.id, driverId } as never) : null
+                    if (!trip) return null
+                    const passengers = trip.stations.flatMap(station => station.passengers ?? [])
+                    return {
+                      id: trip.id,
+                      driverId,
+                      passengers: passengers.map(passenger => ({
+                        id: passenger.id,
+                        fullName: passenger.fullName,
+                      })),
+                    } as never
                   },
                 }
               },
@@ -151,6 +160,7 @@ export function createDriverRoutes(config: () => DriverFeatureConfig): Routes {
                   language: config.language,
                   supportRoleLabel: 'DRIVER CARE' as const,
                   supportHomeLink: '/driver/route-selection' as const,
+                  supportReporterRole: 'driver' as const,
                 }
               },
             },
