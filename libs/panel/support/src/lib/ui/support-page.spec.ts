@@ -7,7 +7,7 @@ import { SUPPORT_LANGUAGE } from '../support.routes'
 import { SupportPage } from './support-page'
 
 describe('SupportPage', () => {
-  it('loads the default required type on route entry and follows supported URL filters', async () => {
+  it('loads every request type on route entry and follows supported URL filters', async () => {
     const queryParams = new BehaviorSubject(convertToParamMap({}))
     const load = vi.fn()
     const store = {
@@ -41,11 +41,11 @@ describe('SupportPage', () => {
     fixture.detectChanges()
     await fixture.whenStable()
     expect(load).toHaveBeenCalledWith({
-      supportTypeId: 2,
+      supportTypeId: null,
       fullName: '',
       isAnswered: null,
       pageIndex: 0,
-      pageSize: 10,
+      pageSize: 100,
       sort: 'RequestDate DESC',
     })
     expect(fixture.nativeElement.textContent).toContain('No requests match these filters.')

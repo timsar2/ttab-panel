@@ -12,6 +12,7 @@ import { SessionStore } from '@org/auth-data-access'
 import {
   TransportError,
   TransportHttp,
+  TransportPage,
   normalizeTransportError,
   provideTransportHttp,
   unwrapTransport,
@@ -22,6 +23,7 @@ import {
   defaultIfEmpty,
   defer,
   filter,
+  forkJoin,
   isObservable,
   map,
   switchMap,
@@ -32,14 +34,20 @@ import {
 import {
   SupportCompanyId,
   SupportId,
+  SupportRow,
   SupportSearch,
+  SupportSearchRequest,
+  decodeSupportAllTypesPage,
   decodeSupportDetail,
   decodeSupportMessage,
   decodeSupportPage,
   decodeSupportViolationTypes,
+  mergeSupportPages,
   supportCompanyId,
   supportId,
+  supportSearchBody,
   supportSearchRequest,
+  supportTypeIds,
 } from './support.models'
 
 export interface SupportAccessRequest {
@@ -53,6 +61,7 @@ export interface SupportDataConfig {
   readonly endpoints: {
     readonly collection: string
     readonly search: string
+    readonly allTypes: string
     readonly messages: string
     readonly sendMessage: string
     readonly violationTypes: string
@@ -75,6 +84,7 @@ export function provideSupportData(config: SupportDataConfig) {
     ![
       config.endpoints.collection,
       config.endpoints.search,
+      config.endpoints.allTypes,
       config.endpoints.messages,
       config.endpoints.sendMessage,
       config.endpoints.violationTypes,
@@ -99,6 +109,12 @@ function denied() {
   )
 }
 
+/** A server that cannot answer the request at all, as opposed to refusing it. */
+function serverFailure(error: unknown): boolean {
+  const normalized = normalizeTransportError(error)
+  return normalized.kind === 'network' || (normalized.kind === 'http' && normalized.status >= 500)
+}
+
 /** Scoped Support API using the consumer's existing authenticated HttpClient. */
 @Injectable()
 export class SupportApi {
@@ -114,13 +130,49 @@ export class SupportApi {
     const snapshot = { ...query }
     return this.run('search', undefined, company => {
       const request = supportSearchRequest(company, snapshot)
-      return this.http.request(
-        'POST',
-        this.endpoints.search,
-        value => unwrapTransport(value, result => decodeSupportPage(result, request)),
-        request,
-      )
+      if (request.supportTypeId !== null) {
+        return this.http.request(
+          'POST',
+          this.endpoints.search,
+          value => unwrapTransport(value, result => decodeSupportPage(result, request)),
+          supportSearchBody(request),
+        )
+      }
+      return this.allTypes(request)
     })
+  }
+  /**
+   * Cross-type search. A server that cannot serve the merged list still answers the
+   * single-type search, so the types are read one by one and merged here.
+   */
+  private allTypes(request: SupportSearchRequest): Observable<TransportPage<SupportRow>> {
+    return this.http
+      .request(
+        'POST',
+        this.endpoints.allTypes,
+        value => unwrapTransport(value, result => decodeSupportAllTypesPage(result, request)),
+        supportSearchBody(request),
+      )
+      .pipe(
+        catchError(error =>
+          serverFailure(error) ? this.mergeTypedPages(request) : throwError(() => error),
+        ),
+      )
+  }
+  private mergeTypedPages(request: SupportSearchRequest): Observable<TransportPage<SupportRow>> {
+    return forkJoin(
+      supportTypeIds.map(supportTypeId =>
+        this.http.request(
+          'POST',
+          this.endpoints.search,
+          value =>
+            unwrapTransport(value, result =>
+              decodeSupportPage(result, { ...request, supportTypeId }),
+            ),
+          supportSearchBody({ ...request, supportTypeId }),
+        ),
+      ),
+    ).pipe(map(pages => mergeSupportPages(pages)))
   }
   detail(id: SupportId) {
     return this.run('detail', id, company =>

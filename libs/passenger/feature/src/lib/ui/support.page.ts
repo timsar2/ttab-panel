@@ -826,19 +826,19 @@ export class PassengerSupportPage {
   protected async loadTickets(): Promise<void> {
     this.ticketsLoading.set(true)
     this.ticketError.set('')
-    const results = await Promise.allSettled(supportTypes.map(type => this.api.search(type.id)))
-    const failed = results.some(result => result.status === 'rejected')
-    this.tickets.set(
-      results
-        .flatMap(result => (result.status === 'fulfilled' ? result.value : []))
-        .sort((left, right) => right.requestDate.localeCompare(left.requestDate)),
-    )
-    if (failed && !this.tickets().length) {
+    try {
+      const tickets = await this.api.search()
+      this.tickets.set(
+        [...tickets].sort((left, right) => right.requestDate.localeCompare(left.requestDate)),
+      )
+    } catch {
+      this.tickets.set([])
       this.ticketError.set(
         this.fa() ? 'دریافت درخواست‌ها ناموفق بود.' : 'Could not load your support requests.',
       )
+    } finally {
+      this.ticketsLoading.set(false)
     }
-    this.ticketsLoading.set(false)
   }
 
   protected async openTicket(ticket: SupportTicket | SupportDetails): Promise<void> {

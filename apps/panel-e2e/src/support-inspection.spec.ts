@@ -29,7 +29,7 @@ async function signIn(
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
 }
 
 function watchErrors(page: import('@playwright/test').Page, errors: string[]) {
@@ -79,7 +79,7 @@ test('Support panel loads selected-company request, exposes replies only, and re
   await page.route('**/api/v1/companys/2', route => route.fulfill({ json: envelope(company) }))
   await page.route('**/api/v1/support**', async route => {
     const url = new URL(route.request().url())
-    if (url.pathname.endsWith('/search')) {
+    if (url.pathname.endsWith('/search') || url.pathname.endsWith('/dashboard-search')) {
       searches.push(route.request().postDataJSON())
       return route.fulfill({
         json: envelope({
@@ -99,7 +99,7 @@ test('Support panel loads selected-company request, exposes replies only, and re
           ],
           pagination: {
             currentPage: 1,
-            pageSize: 10,
+            pageSize: 100,
             totalCount: 1,
             totalPages: 1,
             hasPreviousPage: false,
@@ -148,7 +148,12 @@ test('Support panel loads selected-company request, exposes replies only, and re
   ).toBeVisible()
   await expect(page.getByText('Cannot open the app', { exact: true })).toBeVisible()
   await expect.poll(() => searches.length).toBe(1)
-  expect(searches[0]).toMatchObject({ companyId: 2, supportTypeId: 2, pageNumber: 1, pageSize: 10 })
+  expect(searches[0]).toMatchObject({
+    companyId: 2,
+    supportTypeId: 1,
+    pageNumber: 1,
+    pageSize: 100,
+  })
   await setPanelLanguage(page, 'fa', 'fa')
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 812 })
@@ -213,7 +218,7 @@ test('Support operator cannot search a company outside its authenticated scope',
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
   await page.goto('/client/2/support')
   await expect(page.getByRole('alert')).toContainText(/اجازه مشاهده|not authorized/i)
   expect(supportReads).toBe(0)
@@ -227,14 +232,14 @@ test('Support distinguishes an empty company list from an empty successful resul
   await page.route('**/api/v1/companys/2', route => route.fulfill({ json: envelope(company) }))
   await page.route('**/api/v1/support**', route => {
     const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/search')) {
+    if (path.endsWith('/search') || path.endsWith('/dashboard-search')) {
       searchCalls++
       return route.fulfill({
         json: envelope({
           list: [],
           pagination: {
             currentPage: 1,
-            pageSize: 10,
+            pageSize: 100,
             totalCount: 0,
             totalPages: 0,
             hasPreviousPage: false,
@@ -281,7 +286,7 @@ test('Inspection access is denied to non-Admin/Manager roles before requests', a
   await page.locator('#username').fill(credentials.username)
   await page.locator('#password').fill(credentials.password)
   await page.locator('button[type=submit]').click()
-  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(page).toHaveURL(/\/companies$/)
   await page.goto('/client/2/inspections')
   await expect(page.getByRole('alert')).toContainText(/دسترسی مدیر یا سرپرست|Admin or Manager/i)
   expect(inspectionCalls).toBe(0)

@@ -26,6 +26,7 @@ and [notification transport](18-realtime-tracking.md) when delivered.
 [X] SUPPORT-10 Implement only append-only staff messages with server-derived `IsAnswer`; do not invent approval, status, priority, resolution, SLA, or assignment workflows.
 [ ] SUPPORT-11 Test alternate consumer mount paths and repeated notification delivery; no approved realtime notification navigation exists.
 [X] SUPPORT-12 Verify the staff list/detail/reply consumer, selected-company scope, route IDs, RTL/LTR/mobile layout, keyboard navigation and forbidden create/delete affordances against controlled fixtures; live acceptance remains open.
+[X] SUPPORT-13 List requests of every support type through the backend cross-type search, and load customer request history with one request instead of one request per type.
 
 ## Evidence
 
@@ -195,3 +196,52 @@ Mocked verification on 2026-11-10:
   Production panel build passed;
   it still emits the existing initial bundle budget warning and auth-BFF-disabled
   message. Deployed procedure verification and database acceptance remain open.
+
+### Cross-Type Request Listing (2026-12-26)
+
+- Root cause of a missing ticket in the staff list: `POST /v1/support/search`
+  requires one `supportTypeId` (`SearchSupportsRequest.cs:29` rejects zero), and the
+  panel list defaulted to type 2 (`تیکت کاربران`). A driver report of a passenger
+  violation is type 3 (`تخلف مسافر`), so it was excluded from every type-2 query
+  and never appeared in the panel response. The server also scopes each search by
+  the authenticated company and, for drivers and passengers, by the authenticated
+  person (`SupportsController.cs:191-216`).
+- The deployed backend already exposes `POST /v1/support/dashboard-search`, which
+  merges types 1..4 under the same company/person scope. `SupportDataConfig`
+  now requires an `allTypes` endpoint, `SupportSearch.supportTypeId` accepts
+  `null` for "every type", and `decodeSupportAllTypesPage` accepts the merged
+  unpaged page without applying a type filter. The request body keeps a positive
+  `supportTypeId` because the server validates that field on the action parameter
+  even though the handler ignores it.
+- The panel list now defaults to "all request types", shows the server type name
+  per row and hides the pager for the merged result; the type filter still
+  narrows the list to one type with normal paging. The merged endpoint returns
+  at most 100 rows per support type and cannot page, so the count limitation is
+  visible in the UI rather than silently presented as a complete history.
+- The driver and passenger applications now load their request history with one
+  cross-type request instead of one request per support type, so opening the
+  support page issues one search instead of four.
+- The deployed `dashboard-search` answered every cross-type request with
+  `500 The connection does not support MultipleActiveResultSets.` because it
+  searched the four types at the same time on the one connection of the request,
+  and the deployed connection string does not allow several active result sets.
+  The backend now reads the types one after another in
+  `SearchAllSupportTypesRequestHandler`, and a contract test fails when more
+  than one type query is in flight at the same time.
+- Until that backend change is deployed, the panel and the customer applications
+  fall back to one single-type search per support type when the cross-type
+  request fails on the server, and keep the failure when the server refuses the
+  request instead of failing to answer it.
+- Verification on 2026-12-26: `bun nx run-many -t test lint typecheck -p
+transport-support-data-access panel-support passenger-pwa-feature panel-e2e
+--skipNxCache` passed (112 + 9 + 48 tests, lint and typecheck clean apart
+  from pre-existing warnings); `bun nx run-many -t build -p panel driver
+passenger` produced all three application bundles. The backend
+  `dotnet test tests/Infrastructure.Test` passed 141 of 142 tests; the single
+  failure (`StartupCompatibilityTests`, missing CORS origins) was reproduced on
+  the clean baseline. The panel browser suite
+  remains blocked by a pre-existing fixture drift that was reproduced on the
+  clean baseline before this change: the e2e still expects the retired
+  `/workspace` post-login route (the app posts to `/companies`) and the company
+  context never resolves in the fixture, so the routed Support page does not
+  render. Live backend acceptance of the merged list remains open.

@@ -1,7 +1,14 @@
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, HttpErrorResponse } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import { firstValueFrom } from 'rxjs'
 import { PASSENGER_IDENTITY } from './passenger.api'
+
+const supportTypeIds = [1, 2, 3, 4] as const
+
+/** A server that cannot answer the request at all, as opposed to refusing it. */
+function serverFailure(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500)
+}
 
 export interface SupportViolationType {
   readonly id: number
@@ -152,7 +159,7 @@ export class PassengerSupportApi {
     ).map(decodeViolation)
   }
 
-  async search(supportTypeId: number): Promise<SupportTicket[]> {
+  async search(): Promise<SupportTicket[]> {
     const { passengerId, companyId } = this.identity()
     if (
       !Number.isSafeInteger(passengerId) ||
@@ -162,16 +169,44 @@ export class PassengerSupportApi {
     ) {
       throw new Error('Passenger identity or company scope is unavailable.')
     }
-    return rows(
-      await firstValueFrom(
-        this.http.post('/api/v1/support/search', {
-          supportTypeId,
-          pageNumber: 1,
-          pageSize: 100,
-          orderBy: ['RequestDate DESC'],
-        }),
+    try {
+      return rows(
+        await firstValueFrom(
+          this.http.post('/api/v1/support/dashboard-search', {
+            supportTypeId: 1,
+            pageNumber: 1,
+            pageSize: 100,
+            orderBy: ['RequestDate DESC'],
+          }),
+        ),
+      ).map(decodeTicket)
+    } catch (error) {
+      if (!serverFailure(error)) throw error
+      return this.searchByType()
+    }
+  }
+
+  /** A server that cannot serve the merged list still answers a single-type search. */
+  private async searchByType(): Promise<SupportTicket[]> {
+    const results = await Promise.allSettled(
+      supportTypeIds.map(supportTypeId =>
+        firstValueFrom(
+          this.http.post('/api/v1/support/search', {
+            supportTypeId,
+            pageNumber: 1,
+            pageSize: 100,
+            orderBy: ['RequestDate DESC'],
+          }),
+        ).then(rows),
       ),
-    ).map(decodeTicket)
+    )
+    const failed = results.some(result => result.status === 'rejected')
+    if (failed && !results.some(result => result.status === 'fulfilled')) {
+      throw new Error('The support service could not load your support requests.')
+    }
+    return results
+      .flatMap(result => (result.status === 'fulfilled' ? result.value : []))
+      .map(decodeTicket)
   }
 
   async details(id: number): Promise<SupportDetails> {

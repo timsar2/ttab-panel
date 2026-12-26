@@ -1,9 +1,11 @@
 import {
+  decodeSupportAllTypesPage,
   decodeSupportDetail,
   decodeSupportPage,
   decodeSupportRow,
   supportCompanyId,
   supportId,
+  supportSearchBody,
   supportSearchRequest,
 } from './support.models'
 import type { SupportSearch } from './support.models'
@@ -182,5 +184,28 @@ describe('source-backed support adapters', () => {
         supportSearchRequest(company, query),
       ),
     ).toThrow()
+  })
+  it('requests every support type without a type filter and keeps a valid wire type', () => {
+    const request = supportSearchRequest(company, { ...query, supportTypeId: null, pageSize: 100 })
+    expect(request.supportTypeId).toBeNull()
+    expect(supportSearchBody(request)).toEqual({ ...request, supportTypeId: 1 })
+    expect(supportSearchBody(supportSearchRequest(company, query))).toEqual({
+      ...supportSearchRequest(company, query),
+      supportTypeId: 4,
+    })
+  })
+  it('decodes a cross-type page that mixes support types and rejects foreign rows', () => {
+    const request = supportSearchRequest(company, { ...query, supportTypeId: null, pageSize: 100 })
+    const mixed = page([
+      { ...row, supportTypeId: 3 },
+      { ...row, id: 8, supportTypeId: 4 },
+    ])
+    mixed.pagination.pageSize = 100
+    mixed.pagination.totalCount = 2
+    expect(decodeSupportAllTypesPage(mixed, request).items.map(item => item.supportTypeId)).toEqual(
+      [3, 4],
+    )
+    expect(() => decodeSupportAllTypesPage(page([{ ...row, companyId: 3 }]), request)).toThrow()
+    expect(() => decodeSupportAllTypesPage(page([row, row]), request)).toThrow()
   })
 })

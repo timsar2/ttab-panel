@@ -29,9 +29,21 @@ function numericParam(value: string | null, fallback: number): number {
   return Number.isSafeInteger(number) ? number : fallback
 }
 
+const supportTypeIds = [1, 2, 3, 4] as const
+
+const supportTypeTextKeys: Readonly<Record<number, SupportTextKey>> = {
+  1: 'type1',
+  2: 'type2',
+  3: 'type3',
+  4: 'type4',
+}
+
 function parseQuery(params: URLSearchParams): SupportSearch {
-  const requestedType = numericParam(params.get('type'), 2)
-  const type = [1, 2, 3, 4].includes(requestedType) ? requestedType : 2
+  const requestedType = params.get('type') ?? 'all'
+  const requestedTypeId = numericParam(requestedType, 0)
+  const supportTypeId = supportTypeIds.includes(requestedTypeId as 1 | 2 | 3 | 4)
+    ? requestedTypeId
+    : null
   const requestedPage = numericParam(params.get('page'), 1)
   const page = requestedPage <= 32767 ? requestedPage : 1
   const size = numericParam(params.get('size'), 10)
@@ -46,11 +58,11 @@ function parseQuery(params: URLSearchParams): SupportSearch {
     'RequestDate DESC',
   ]
   return {
-    supportTypeId: type,
+    supportTypeId,
     fullName: params.get('q') ?? '',
     isAnswered: answered === 'true' ? true : answered === 'false' ? false : null,
-    pageIndex: page - 1,
-    pageSize: [10, 25, 50].includes(size) ? size : 10,
+    pageIndex: supportTypeId === null ? 0 : page - 1,
+    pageSize: supportTypeId === null ? 100 : [10, 25, 50].includes(size) ? size : 10,
     sort: supportedSorts.includes(sort as SupportSort) ? (sort as SupportSort) : 'RequestDate DESC',
   }
 }
@@ -74,8 +86,9 @@ function parseQuery(params: URLSearchParams): SupportSearch {
         <select
           class="bg-background min-h-11 rounded-md border px-3"
           [value]="type()"
-          (change)="type.set(+$any($event.target).value)"
+          (change)="type.set($any($event.target).value)"
         >
+          <option value="all">{{ t('allTypes') }}</option>
           <option value="1">{{ t('type1') }}</option>
           <option value="2">{{ t('type2') }}</option>
           <option value="3">{{ t('type3') }}</option>
@@ -120,6 +133,7 @@ function parseQuery(params: URLSearchParams): SupportSearch {
         [loading]="store.searchStatus() === 'loading'"
         [error]="tableError()"
         [page]="tablePage()"
+        [showPagination]="!allTypes()"
         [rowActions]="actionsTemplate()"
         [actionHeading]="t('open')"
         [loadingLabel]="t('loading')"
@@ -156,11 +170,21 @@ export class SupportPage {
     }
     return parseQuery(query)
   })
-  protected readonly type = signal(2)
+  protected readonly type = signal('all')
   protected readonly answered = signal('')
   protected readonly queryText = signal('')
   protected readonly rows = computed(() => this.store.page()?.items ?? [])
+  protected readonly allTypes = computed(() => this.query().supportTypeId === null)
   protected readonly columns = computed<readonly DataTableColumn<SupportRow>[]>(() => [
+    ...(this.allTypes()
+      ? [
+          {
+            accessorKey: 'supportTypeName',
+            header: this.t('type'),
+            cell: info => this.typeName(info.row.original),
+          } as DataTableColumn<SupportRow>,
+        ]
+      : []),
     { accessorKey: 'subject', header: this.t('subject') },
     { accessorKey: 'fullName', header: this.t('requester'), cell: info => info.getValue() ?? '-' },
     {
@@ -197,7 +221,7 @@ export class SupportPage {
     effect(() => {
       this.api.companyId()
       const current = this.query()
-      this.type.set(current.supportTypeId)
+      this.type.set(current.supportTypeId === null ? 'all' : String(current.supportTypeId))
       this.answered.set(current.isAnswered == null ? '' : String(current.isAnswered))
       this.queryText.set(current.fullName)
       untracked(() => this.store.load(current))
@@ -206,6 +230,11 @@ export class SupportPage {
 
   protected t(key: SupportTextKey): string {
     return supportText(this.roleLanguage(), key)
+  }
+  protected typeName(row: SupportRow): string {
+    if (row.supportTypeName) return row.supportTypeName
+    const key = supportTypeTextKeys[row.supportTypeId]
+    return key ? this.t(key) : String(row.supportTypeId)
   }
   protected apply(event: Event) {
     event.preventDefault()

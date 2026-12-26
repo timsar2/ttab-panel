@@ -38,12 +38,12 @@ describe('PassengerSupportApi', () => {
     await expect(result).resolves.toEqual([{ id: 8, code: 'D1', title: 'Unsafe driving' }])
   })
 
-  it('searches support requests without trusting client-supplied person or company IDs', async () => {
-    const result = api.search(2)
-    const request = http.expectOne('/api/v1/support/search')
+  it('searches every request type once without trusting client-supplied person or company IDs', async () => {
+    const result = api.search()
+    const request = http.expectOne('/api/v1/support/dashboard-search')
     expect(request.request.method).toBe('POST')
     expect(request.request.body).toEqual({
-      supportTypeId: 2,
+      supportTypeId: 1,
       pageNumber: 1,
       pageSize: 100,
       orderBy: ['RequestDate DESC'],
@@ -60,11 +60,56 @@ describe('PassengerSupportApi', () => {
             subject: 'Commute',
             isAnswered: false,
           },
+          {
+            id: 13,
+            supportTypeId: 3,
+            supportTypeName: 'Passenger violation',
+            subject: 'Rude passenger',
+            isAnswered: false,
+          },
         ],
-        pagination: { pageNumber: 1, pageSize: 100, totalCount: 1 },
+        pagination: { pageNumber: 1, pageSize: 100, totalCount: 2 },
       },
     })
-    await expect(result).resolves.toMatchObject([{ id: 12, subject: 'Commute', isAnswered: false }])
+    await expect(result).resolves.toMatchObject([
+      { id: 12, subject: 'Commute', isAnswered: false },
+      { id: 13, subject: 'Rude passenger', isAnswered: false },
+    ])
+  })
+
+  it('falls back to one search per type when the cross-type search fails on the server', async () => {
+    const result = api.search()
+    http
+      .expectOne('/api/v1/support/dashboard-search')
+      .flush({ messages: ['Server failure'] }, { status: 500, statusText: 'Failure' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const requests = http.match('/api/v1/support/search')
+    expect(requests.length).toBe(4)
+    for (const request of requests) {
+      const supportTypeId = (request.request.body as { supportTypeId: number }).supportTypeId
+      request.flush({
+        code: '2000',
+        massage: 'Success',
+        result: {
+          list: [
+            {
+              id: supportTypeId,
+              supportTypeId,
+              supportTypeName: 'User ticket',
+              subject: `Request ${supportTypeId}`,
+              isAnswered: false,
+            },
+          ],
+          pagination: { currentPage: 1, pageSize: 100, totalCount: 1 },
+        },
+      })
+    }
+    await expect(result).resolves.toMatchObject([
+      { id: 1, supportTypeId: 1 },
+      { id: 2, supportTypeId: 2 },
+      { id: 3, supportTypeId: 3 },
+      { id: 4, supportTypeId: 4 },
+    ])
   })
 
   it('creates a ticket with only client-owned fields and decodes report details', async () => {

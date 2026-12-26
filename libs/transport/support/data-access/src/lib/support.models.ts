@@ -18,9 +18,12 @@ export const supportCompanyId = (value: unknown): SupportCompanyId =>
 
 export type SupportSort =
   'Id' | 'Id DESC' | 'Subject' | 'Subject DESC' | 'RequestDate' | 'RequestDate DESC'
+
+/** The support types the backend exposes for a request. */
+export const supportTypeIds = [1, 2, 3, 4] as const
 export interface SupportSearch {
-  /** Backend byte identifier, not a legacy applicant-type enum. */
-  readonly supportTypeId: number
+  /** Backend byte identifier, not a legacy applicant-type enum. Null lists every support type. */
+  readonly supportTypeId: number | null
   readonly personId?: number | null
   readonly fullName: string
   readonly isAnswered?: boolean | null
@@ -30,13 +33,16 @@ export interface SupportSearch {
 }
 export interface SupportSearchRequest {
   readonly companyId: SupportCompanyId
-  readonly supportTypeId: number
+  readonly supportTypeId: number | null
   readonly personId: number | null
   readonly fullName: string | null
   readonly isAnswered: boolean | null
   readonly pageNumber: number
   readonly pageSize: number
   readonly orderBy: readonly SupportSort[]
+}
+export interface SupportSearchBody extends Omit<SupportSearchRequest, 'supportTypeId'> {
+  readonly supportTypeId: number
 }
 export interface SupportRecord {
   readonly id: SupportId
@@ -180,7 +186,8 @@ export function supportSearchRequest(
     throw new TransportError('validation', 0, 'Choose supported support search filters.')
   return {
     companyId: supportCompanyId(company),
-    supportTypeId: transportInteger(query.supportTypeId, 1, 255),
+    supportTypeId:
+      query.supportTypeId == null ? null : transportInteger(query.supportTypeId, 1, 255),
     personId: query.personId == null ? null : transportInteger(query.personId, 1, 2147483647),
     fullName: query.fullName.trim() || null,
     isAnswered: query.isAnswered ?? null,
@@ -188,6 +195,14 @@ export function supportSearchRequest(
     pageSize: transportInteger(query.pageSize, 1, 100),
     orderBy: query.sort == null ? [] : [query.sort],
   }
+}
+
+/**
+ * Wire body of a search request. The cross-type endpoint still validates a positive
+ * support type, so a type is always present even when every type is requested.
+ */
+export function supportSearchBody(request: SupportSearchRequest): SupportSearchBody {
+  return { ...request, supportTypeId: request.supportTypeId ?? 1 }
 }
 
 export function decodeSupportPage(
@@ -215,4 +230,57 @@ export function decodeSupportPage(
   )
     invalid()
   return page
+}
+
+/**
+ * Cross-type search page. The server merges every support type into one unpaged
+ * response, so the returned page size is its own and the type filter does not apply.
+ */
+export function decodeSupportAllTypesPage(
+  value: unknown,
+  request: SupportSearchRequest,
+): TransportPage<SupportRow> {
+  const page = decodeTransportPage(value, decodeSupportRow)
+  const p = page.pagination
+  if (
+    p.currentPage !== 1 ||
+    p.totalPages !== Math.ceil(p.totalCount / p.pageSize) ||
+    p.hasPreviousPage !== p.currentPage > 1 ||
+    p.hasNextPage !== p.currentPage < p.totalPages ||
+    page.items.length > p.pageSize ||
+    new Set(page.items.map(row => row.id)).size !== page.items.length ||
+    page.items.some(
+      row =>
+        row.companyId !== request.companyId ||
+        (request.personId !== null && row.personId !== request.personId) ||
+        (request.isAnswered !== null && row.isAnswered !== request.isAnswered),
+    )
+  )
+    invalid()
+  return page
+}
+
+/**
+ * Merges single-type pages into one cross-type page, newest request first.
+ */
+export function mergeSupportPages(
+  pages: readonly TransportPage<SupportRow>[],
+): TransportPage<SupportRow> {
+  const items = pages
+    .flatMap(page => page.items)
+    .sort((left, right) => right.requestDate.localeCompare(left.requestDate) || right.id - left.id)
+  const totalCount = pages.reduce((count, page) => count + page.pagination.totalCount, 0)
+  const pageSize = Math.max(items.length, 100)
+  const totalPages = Math.ceil(totalCount / pageSize)
+  return {
+    items,
+    pagination: {
+      currentPage: 1,
+      pageSize,
+      totalCount,
+      totalPages,
+      hasPreviousPage: false,
+      hasNextPage: 1 < totalPages,
+    },
+  }
 }

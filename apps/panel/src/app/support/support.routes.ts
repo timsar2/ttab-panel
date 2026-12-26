@@ -23,6 +23,7 @@ export function createPanelSupportRoutes() {
     endpoints: {
       collection: 'v1/support',
       search: 'v1/support/search',
+      allTypes: 'v1/support/dashboard-search',
       messages: 'v1/support',
       sendMessage: 'v1/support/messages',
       violationTypes: 'v1/support/violation-types',

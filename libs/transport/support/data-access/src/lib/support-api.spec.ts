@@ -68,6 +68,7 @@ describe('SupportApi and scoped read store', () => {
       endpoints: {
         collection: 'v1/support',
         search: 'v1/support/search',
+        allTypes: 'v1/support/dashboard-search',
         messages: 'v1/support',
         sendMessage: 'v1/support/messages',
         violationTypes: 'v1/support/violation-types',
@@ -173,6 +174,73 @@ describe('SupportApi and scoped read store', () => {
     request.flush(response)
     expect((await result).items[0].id).toBe(7)
     expect(access).toHaveBeenCalledWith({ action: 'search', companyId: 2 })
+  })
+  it('searches every support type through the configured cross-type endpoint', async () => {
+    const result = firstValueFrom(api.search({ ...query, supportTypeId: null, pageSize: 100 }))
+    const request = http.expectOne(`${collection}/dashboard-search`)
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toEqual({
+      companyId: 2,
+      supportTypeId: 1,
+      fullName: null,
+      personId: null,
+      isAnswered: null,
+      pageNumber: 1,
+      pageSize: 100,
+      orderBy: [],
+    })
+    const response = page([
+      { ...row, id: 7, supportTypeId: 3 },
+      { ...row, id: 8, supportTypeId: 4 },
+    ])
+    response.result.pagination.pageSize = 100
+    response.result.pagination.totalCount = 2
+    response.result.pagination.totalPages = 1
+    request.flush(response)
+    const decoded = await result
+    expect(decoded.items.map(item => item.supportTypeId)).toEqual([3, 4])
+  })
+  it('rejects a cross-type page that mixes companies or repeats a request', async () => {
+    const result = firstValueFrom(api.search({ ...query, supportTypeId: null }))
+    const failure = expect(result).rejects.toMatchObject({ kind: 'contract' })
+    const response = page([{ ...row, companyId: 3 }])
+    response.result.pagination.pageSize = 100
+    http.expectOne(`${collection}/dashboard-search`).flush(response)
+    await failure
+  })
+  it('falls back to one search per type when the cross-type search fails on the server', async () => {
+    const result = firstValueFrom(api.search({ ...query, supportTypeId: null, pageSize: 100 }))
+    http
+      .expectOne(`${collection}/dashboard-search`)
+      .flush({ messages: ['Server failure'] }, { status: 500, statusText: 'Failure' })
+    const requests = http.match(`${collection}/search`)
+    expect(requests.length).toBe(4)
+    for (const request of requests) {
+      const supportTypeId = (request.request.body as { supportTypeId: number }).supportTypeId
+      const response = page([
+        {
+          ...row,
+          id: supportTypeId,
+          supportTypeId,
+          requestDate: `2026-12-0${5 - supportTypeId}T08:00:00`,
+        },
+      ])
+      response.result.pagination.pageSize = 100
+      response.result.pagination.totalCount = 1
+      request.flush(response)
+    }
+    const decoded = await result
+    expect(decoded.items.map(item => item.supportTypeId)).toEqual([1, 2, 3, 4])
+    expect(decoded.pagination.totalCount).toBe(4)
+  })
+  it('does not fall back when the cross-type search is refused', async () => {
+    const result = firstValueFrom(api.search({ ...query, supportTypeId: null }))
+    const failure = expect(result).rejects.toMatchObject({ kind: 'business' })
+    http
+      .expectOne(`${collection}/dashboard-search`)
+      .flush({ code: '4000', massage: 'Read denied', result: null })
+    await failure
+    http.expectNone(`${collection}/search`)
   })
   it('snapshots before pending access decision and accepts only its first decision', async () => {
     const decision = new Subject<boolean>()
@@ -393,6 +461,7 @@ describe('SupportApi and scoped read store', () => {
           endpoints: {
             collection: 'tickets',
             search: 'tickets/find',
+            allTypes: 'tickets/find-all',
             messages: 'tickets',
             sendMessage: 'tickets/messages',
             violationTypes: 'tickets/violation-types',

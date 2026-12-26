@@ -3,14 +3,18 @@ export type { SupportAccessRequest, SupportAuthorize, SupportDataConfig } from '
 export { SupportStore } from './lib/support.store'
 export type { SupportReadStatus } from './lib/support.store'
 export {
+  decodeSupportAllTypesPage,
   decodeSupportDetail,
   decodeSupportPage,
   decodeSupportRow,
   decodeSupportMessage,
   decodeSupportViolationTypes,
+  mergeSupportPages,
   supportCompanyId,
   supportId,
+  supportSearchBody,
   supportSearchRequest,
+  supportTypeIds,
 } from './lib/support.models'
 export type {
   SupportCaseFile,
@@ -21,6 +25,7 @@ export type {
   SupportRecord,
   SupportRow,
   SupportSearch,
+  SupportSearchBody,
   SupportSearchRequest,
   SupportSort,
   SupportMessage,
