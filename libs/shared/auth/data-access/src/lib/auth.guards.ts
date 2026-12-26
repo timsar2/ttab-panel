@@ -18,7 +18,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
   }
   if (!session.configured()) return login()
   if (session.isAuthenticated()) return true
-  if (!session.accessToken()) return login()
+  if (!session.accessToken() && !session.resume?.()) return login()
   return session.refresh().pipe(
     map(() => true),
     catchError(() => of(login())),
@@ -34,7 +34,7 @@ export const guestGuard: CanActivateFn = route => {
       safeReturnUrl(route.queryParamMap.get('returnUrl'), config.afterLoginUrl, config.loginUrl),
     )
   if (session.isAuthenticated()) return destination()
-  if (!session.accessToken()) return true
+  if (!session.accessToken() && !session.resume?.()) return true
   return session.refresh().pipe(
     map(destination),
     catchError(() => of(true)),

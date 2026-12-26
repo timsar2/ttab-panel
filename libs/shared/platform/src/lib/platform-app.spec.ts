@@ -17,6 +17,7 @@ describe('providePlatformApp', () => {
       tenant: 'root',
       loginUrl: '/login',
       afterLoginUrl: '/workspace',
+      sessionKey: 'driver.session',
     })
     expect(config.brandName).toBe('Driver')
     expect(config.themeStorageKey).toBe('driver.theme.v1')

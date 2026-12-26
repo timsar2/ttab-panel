@@ -16,7 +16,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   // Existing root-relative /api URLs are redirected to the explicitly configured backend.
   if (request.url.startsWith('/') && config.origin)
     request = request.clone({ url: new URL(request.url, config.origin).href })
-  if (!session.accessToken()) {
+  if (!session.accessToken() && !session.resume?.()) {
     return next(request.clone({ withCredentials: false, credentials: 'omit' }))
   }
   const version = session.version()

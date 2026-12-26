@@ -10,6 +10,12 @@ export type { AuthCredentials, AuthTokens } from './lib/auth.backend'
 export type { AuthUser } from './claims'
 export { SessionStore } from './lib/session.store'
 export type { AuthStatus, AuthErrorCode } from './lib/session.store'
+export {
+  SESSION_PERSISTENCE,
+  createCookieSessionPersistence,
+  sessionCookieAttributes,
+} from './lib/session.persistence'
+export type { SessionPersistence } from './lib/session.persistence'
 export { authInterceptor } from './lib/auth.interceptor'
 export {
   authGuard,

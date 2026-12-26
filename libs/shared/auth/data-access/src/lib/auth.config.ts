@@ -18,6 +18,7 @@ export interface AuthConfig {
   afterLoginUrl?: string
   loginField?: 'username' | 'email'
   loginMethod?: 'email' | 'mobileOtp'
+  sessionKey?: string
 }
 
 export interface NormalizedAuthConfig extends Required<AuthConfig> {
@@ -123,6 +124,10 @@ function normalize(config?: AuthConfig): NormalizedAuthConfig {
     afterLoginUrl: safeReturnUrl(config?.afterLoginUrl, '/', config?.loginUrl),
     loginField: config?.loginField === 'email' ? 'email' : 'username',
     loginMethod: config?.loginMethod === 'mobileOtp' ? 'mobileOtp' : 'email',
+    sessionKey:
+      typeof config?.sessionKey === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(config.sessionKey)
+        ? config.sessionKey
+        : 'auth.session',
   })
 }
 

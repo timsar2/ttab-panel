@@ -251,7 +251,7 @@ test('company editor preserves full DTOs and zero coordinates with dependent loo
   expect(errors).toEqual([])
 })
 
-test('keeps bearer tokens in memory and requires login after a reload', async ({ page }) => {
+test('persists the signed-in session across a reload', async ({ page }) => {
   await mockAuthentication(page)
   await page.goto('/login')
   await page.locator('#username').fill(credentials.username)
@@ -259,7 +259,8 @@ test('keeps bearer tokens in memory and requires login after a reload', async ({
   await page.locator('button[type=submit]').click()
   await expect(page).toHaveURL(/\/companies$/)
   await page.reload()
-  await expect(page).toHaveURL(/\/login\?returnUrl=/)
+  await expect(page).toHaveURL(/\/companies$/)
+  await expect(page.locator('#username')).toHaveCount(0)
 })
 
 test('company table uses server paging and search with keyboard/mobile RTL and LTR', async ({

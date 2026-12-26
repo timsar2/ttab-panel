@@ -40,6 +40,7 @@ import {
   requireAnyRole,
   requireRoles,
   safeReturnUrl,
+  sessionCookieAttributes,
 } from '../index'
 
 const api = 'https://auth.example.test/api'
@@ -164,6 +165,10 @@ describe('auth data access', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify()
     vi.restoreAllMocks()
+    for (const entry of document.cookie.split(';')) {
+      const name = entry.split('=')[0]?.trim()
+      if (name) document.cookie = `${name}=; Path=/; Max-Age=0`
+    }
   })
 
   it('normalizes configuration and maps the confirmed envelope and identity claims', async () => {
@@ -477,6 +482,10 @@ describe('session concurrency and guards', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify()
     vi.restoreAllMocks()
+    for (const entry of document.cookie.split(';')) {
+      const name = entry.split('=')[0]?.trim()
+      if (name) document.cookie = `${name}=; Path=/; Max-Age=0`
+    }
   })
 
   it('single-flights concurrent 401s and retries both with rotated tokens', async () => {
@@ -929,6 +938,191 @@ describe('session concurrency and guards', () => {
     controller.expectOne(`${api}/tokens/refresh`).flush({}, { status: 500, statusText: 'Failure' })
     const tree = (await result) as UrlTree
     expect(TestBed.inject(Router).serializeUrl(tree)).toBe('/sign-in?returnUrl=%2Freports')
+  })
+})
+
+describe('session persistence across reloads', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify()
+    vi.restoreAllMocks()
+    for (const entry of document.cookie.split(';')) {
+      const name = entry.split('=')[0]?.trim()
+      if (name) document.cookie = `${name}=; Path=/; Max-Age=0`
+    }
+  })
+
+  it('persists the session in a SameSite Strict cookie and clears it on logout', async () => {
+    const writes: string[] = []
+    const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')
+    if (!descriptor?.get || !descriptor.set)
+      throw new Error('A document cookie accessor is required.')
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: () => descriptor.get!.call(document),
+      set: (value: string) => {
+        writes.push(value)
+        descriptor.set!.call(document, value)
+      },
+    })
+    try {
+      const { session, controller } = setup()
+      await signIn(session, controller)
+      const written = writes.find(
+        entry => entry.startsWith('auth.session=') && !entry.startsWith('auth.session=; '),
+      )
+      expect(written).toBeDefined()
+      const attributes = written!.slice(written!.indexOf('; ') + 2)
+      const maxAge = Number(/Max-Age=(\d+)/.exec(attributes)?.[1])
+      expect(maxAge).toBeGreaterThan(3500)
+      expect(maxAge).toBeLessThanOrEqual(3600)
+      expect(attributes).toBe(`Path=/; Max-Age=${maxAge}; SameSite=Strict`)
+      expect(sessionCookieAttributes(true, 90)).toBe('Path=/; Max-Age=90; SameSite=Strict; Secure')
+      const logout = session.logout()
+      controller.expectOne(`${api}/personal/logout`).flush({})
+      await logout
+      expect(document.cookie).not.toContain('auth.session=')
+    } finally {
+      delete (document as { cookie?: string }).cookie
+    }
+  })
+
+  it('restores the authenticated session after a page reload without another login', async () => {
+    const first = setup()
+    await signIn(first.session, first.controller)
+    const persisted = document.cookie
+    TestBed.resetTestingModule()
+    document.cookie = persisted
+    const second = setup()
+    expect(second.session.status()).toBe('authenticated')
+    expect(second.session.isAuthenticated()).toBe(true)
+    expect(second.session.user()).toMatchObject({ id: 'identity-123', companyId: 29 })
+    second.controller.expectNone(() => true)
+  })
+
+  it('restores an expired access token and refreshes it on the first guarded navigation', async () => {
+    const first = setup()
+    await signIn(first.session, first.controller)
+    const persisted = document.cookie
+    TestBed.resetTestingModule()
+    document.cookie = persisted
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600000)
+    const second = setup()
+    expect(second.session.isAuthenticated()).toBe(false)
+    expect(second.session.accessToken()).toBeTruthy()
+    const guarded = TestBed.runInInjectionContext(() => authGuard(route(), state())) as Observable<
+      boolean | UrlTree
+    >
+    const result = firstValueFrom(guarded)
+    const refresh = second.controller.expectOne(`${api}/tokens/refresh`)
+    expect(refresh.request.body).toMatchObject({ refreshToken: 'rotating-refresh-secret' })
+    refresh.flush(envelope(tokens()))
+    expect(await result).toBe(true)
+    expect(second.session.isAuthenticated()).toBe(true)
+    expect(document.cookie).toContain('auth.session=')
+  })
+
+  it('recovers the persisted session after a transient refresh failure', async () => {
+    const { session, http, controller } = setup()
+    await signIn(session, controller)
+    const failed = expect(firstValueFrom(session.refresh())).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    )
+    controller
+      .expectOne(`${api}/tokens/refresh`)
+      .flush({}, { status: 503, statusText: 'Unavailable' })
+    await failed
+    expect(session.isAuthenticated()).toBe(false)
+    expect(session.accessToken()).toBeNull()
+    expect(document.cookie).toContain('auth.session=')
+    expect(session.resume()).toBe(true)
+    expect(session.isAuthenticated()).toBe(true)
+    const result = firstValueFrom(http.get(`${api}/private`))
+    const request = controller.expectOne(`${api}/private`)
+    expect(request.request.headers.get('Authorization')).toMatch(/^Bearer /)
+    request.flush({})
+    await result
+  })
+
+  it('clears the persisted session when refresh credentials are rejected', async () => {
+    const { session, controller } = setup()
+    await signIn(session, controller)
+    const rejected = expect(firstValueFrom(session.refresh())).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    )
+    controller
+      .expectOne(`${api}/tokens/refresh`)
+      .flush(
+        { massage: 'failure', code: '9999', result: null },
+        { status: 401, statusText: 'Unauthorized' },
+      )
+    await rejected
+    expect(session.isAuthenticated()).toBe(false)
+    expect(document.cookie).not.toContain('auth.session=')
+    expect(session.resume()).toBe(false)
+  })
+
+  it.each([
+    ['malformed', 'not-a-record'],
+    ['unsupported', encodeURIComponent(JSON.stringify({ v: 99, tokens: { token: 'x' } }))],
+    [
+      'expired refresh',
+      encodeURIComponent(
+        JSON.stringify({
+          v: 1,
+          tokens: {
+            token: jwt({ exp: Math.floor(Date.now() / 1000) + 300 }),
+            refreshToken: 'stale-refresh',
+            refreshTokenExpiryTime: new Date(Date.now() - 1000).toISOString(),
+          },
+        }),
+      ),
+    ],
+    [
+      'tampered tenant',
+      encodeURIComponent(
+        JSON.stringify({
+          v: 1,
+          tokens: {
+            token: jwt(),
+            refreshToken: 'rotating-refresh-secret',
+            refreshTokenExpiryTime: new Date(Date.now() + 3600000).toISOString(),
+            tenant: 'bad\r\ntenant',
+          },
+        }),
+      ),
+    ],
+  ])('clears an invalid persisted session (%s)', (_label, value) => {
+    document.cookie = `auth.session=${value}; Path=/`
+    const { session } = setup()
+    expect(session.isAuthenticated()).toBe(false)
+    expect(session.accessToken()).toBeNull()
+    expect(document.cookie).not.toContain('auth.session=')
+  })
+
+  it('isolates persisted sessions per configured session key', async () => {
+    setup()
+    const parent = TestBed.inject(EnvironmentInjector)
+    const first = createEnvironmentInjector(
+      [provideAuth({ apiUrl: api, sessionKey: 'first.session' }), provideHttpClientTesting()],
+      parent,
+    )
+    try {
+      await signIn(first.get(SessionStore), first.get(HttpTestingController))
+      expect(document.cookie).toContain('first.session=')
+      const second = createEnvironmentInjector(
+        [provideAuth({ apiUrl: api, sessionKey: 'second.session' }), provideHttpClientTesting()],
+        parent,
+      )
+      try {
+        expect(second.get(SessionStore).isAuthenticated()).toBe(false)
+        expect(second.get(SessionStore).accessToken()).toBeNull()
+        expect(document.cookie).not.toContain('second.session=')
+      } finally {
+        second.destroy()
+      }
+    } finally {
+      first.destroy()
+    }
   })
 })
 

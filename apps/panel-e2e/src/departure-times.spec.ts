@@ -7,12 +7,27 @@ async function signIn(page: Page) {
   await page.locator('button[type=submit]').click()
 }
 
-/** Bearer tokens stay in memory, so a full navigation returns to the login form first. */
 async function openProtected(page: Page, path: string, expected?: RegExp) {
+  const target = expected ?? new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   await page.goto(path)
-  await page.locator('#username').waitFor({ state: 'visible', timeout: 20000 })
-  await signIn(page)
-  await page.waitForURL(expected ?? new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  const loginShown = page
+    .locator('#username')
+    .waitFor({ state: 'visible', timeout: 15000 })
+    .then(
+      () => 'login' as const,
+      () => null,
+    )
+  const targetReached = page.waitForURL(target).then(
+    () => 'authenticated' as const,
+    () => null,
+  )
+  const outcome = await Promise.race([loginShown, targetReached])
+  if (outcome === 'login') {
+    await signIn(page)
+    await page.waitForURL(target)
+  } else if (outcome === null) {
+    throw new Error(`Navigation to ${path} reached neither the login form nor the target URL`)
+  }
 }
 
 test('departure-time company routes preserve the permission gate and truthful bounded-list controls', async ({
@@ -153,8 +168,6 @@ test('departure-time company routes preserve the permission gate and truthful bo
   const reload = await page.reload()
   if (!reload) throw new Error('Reload returned no document')
   expect(await reload.text()).not.toContain('Private departure company')
-  await page.locator('#username').waitFor({ state: 'visible', timeout: 20000 })
-  await signIn(page)
   await expect(page).toHaveURL(/\/client\/2\/shift-time/)
   await expect(page.getByRole('heading', { level: 1, name: /حرکت/ })).toBeVisible()
   await expect.poll(() => requests).toBe(3)

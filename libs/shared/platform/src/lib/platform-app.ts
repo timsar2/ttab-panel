@@ -48,6 +48,7 @@ export function providePlatformApp(
     tenant: 'root',
     loginUrl: '/login',
     afterLoginUrl: '/workspace',
+    sessionKey: `${options.id}.session`,
     ...options.auth,
   }
   const themeStorageKey = options.theme?.storageKey ?? `${options.id}.theme.v1`

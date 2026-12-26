@@ -24,6 +24,7 @@ import {
 } from 'rxjs'
 import { AUTH_CONFIG } from './auth.config'
 import { AuthBackend, AuthCredentials, AuthTokens, createDefaultAuthBackend } from './auth.backend'
+import { SESSION_PERSISTENCE, createCookieSessionPersistence } from './session.persistence'
 import { AuthUser, decodeUser } from '../claims'
 
 export type AuthStatus = 'anonymous' | 'authenticating' | 'authenticated' | 'refreshing'
@@ -72,6 +73,9 @@ export const SessionStore = signalStore(
     // Resolve the default in this injector, not an ancestor configured for another app.
     const backend =
       inject(AuthBackend, { optional: true, self: true }) ?? createDefaultAuthBackend()
+    const persistence =
+      inject(SESSION_PERSISTENCE, { optional: true, self: true }) ??
+      createCookieSessionPersistence(config)
     let tokens: AuthTokens | null = null
     let expiresAt = 0
     let flight: Observable<string> | null = null
@@ -86,10 +90,11 @@ export const SessionStore = signalStore(
           mergeMap(() => throwError(cancelled)),
         ),
       )
-    const clear = () => {
+    const reset = (persistSession: boolean) => {
       tokens = null
       expiresAt = 0
       flight = null
+      if (persistSession) persistence.clear()
       patchState(store, {
         status: 'anonymous',
         user: null,
@@ -100,10 +105,41 @@ export const SessionStore = signalStore(
       })
       changes.next(store.version())
     }
+    const clear = () => reset(true)
+    const hydrate = (): boolean => {
+      if (!config.configured || tokens) return tokens !== null
+      const restored = persistence.read()
+      if (!restored) return false
+      let restoredClaims: ReturnType<typeof decodeUser> | null = null
+      try {
+        restoredClaims = decodeUser(restored.token)
+      } catch {
+        restoredClaims = null
+      }
+      if (restoredClaims) {
+        tokens = restored
+        expiresAt = restoredClaims.expiresAt
+        patchState(store, {
+          user: restoredClaims.user,
+          companyId: restoredClaims.user.companyId,
+          status: 'authenticated',
+          error: null,
+          errorCode: null,
+        })
+        return true
+      }
+      if (Date.parse(restored.refreshTokenExpiryTime) > Date.now()) {
+        tokens = restored
+        return true
+      }
+      persistence.clear()
+      return false
+    }
     inject(DestroyRef).onDestroy(() => {
       clear()
       changes.complete()
     })
+    hydrate()
     const accept = (value: AuthTokens, version: number): string => {
       if (store.version() !== version) throw cancelled()
       if (
@@ -120,6 +156,7 @@ export const SessionStore = signalStore(
       const decoded = decodeUser(value.token)
       tokens = { ...value }
       expiresAt = decoded.expiresAt
+      persistence.write(tokens)
       patchState(store, {
         user: decoded.user,
         companyId: decoded.user.companyId,
@@ -148,7 +185,11 @@ export const SessionStore = signalStore(
         map(value => accept(value, version)),
         catchError(error => {
           if (store.version() === version) {
-            clear()
+            const rejected =
+              error instanceof HttpErrorResponse
+                ? error.status >= 400 && error.status < 500
+                : config.configured
+            reset(rejected)
             patchState(store, {
               error: config.configurationError ?? 'Your session has expired. Please sign in again.',
               errorCode: config.configured ? 'session-expired' : 'configuration',
@@ -170,6 +211,7 @@ export const SessionStore = signalStore(
     return {
       clear,
       refresh,
+      resume: hydrate,
       untilChanged,
       // Deliberately evaluated at call time: computed(Date.now()) would cache expiry.
       isAuthenticated,
