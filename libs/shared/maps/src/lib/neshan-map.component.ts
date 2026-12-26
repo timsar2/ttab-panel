@@ -5,6 +5,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  ViewEncapsulation,
   afterNextRender,
   effect,
   inject,
@@ -52,6 +53,10 @@ interface MutableGeoJsonSource {
 @Component({
   selector: 'lib-neshan-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The SDK builds its canvas and controls with raw DOM calls, so they never receive this
+  // component's ngContent attribute; scoped styles would not match them.
+  encapsulation: ViewEncapsulation.None,
+  styleUrls: ['./neshan-map.component.css'],
   host: { class: 'block min-w-0' },
   template: `
     @if (!apiKey()) {
@@ -70,7 +75,7 @@ interface MutableGeoJsonSource {
     } @else {
       <div
         #mapHost
-        class="bg-muted min-h-80 w-full overflow-hidden rounded-lg border sm:min-h-[28rem] lg:min-h-[36rem]"
+        class="bg-muted h-80 w-full overflow-hidden rounded-lg border sm:h-[28rem] lg:h-[36rem]"
         [class.cursor-crosshair]="selectLocation()"
         [style.height]="fitContainer() ? '100%' : null"
         [style.min-height]="fitContainer() ? '0' : null"
@@ -202,8 +207,6 @@ export class NeshanMapComponent {
     const host = this.mapHost()?.nativeElement
     if (!apiKey || !host || this.disposed) return
     try {
-      // @ts-expect-error SDK stylesheet is resolved by the Angular bundler as a side-effect import.
-      await import('@neshan-maps-platform/maplibre-sdk/style.css')
       const sdk = await import('@neshan-maps-platform/maplibre-sdk')
       if (this.disposed) return
       const first =
